@@ -156,14 +156,6 @@
   },
   {
    "src": "data/photos/bldg1-4.jpg",
-   "w": 1067,
-   "h": 701,
-   "credit": "法鼓山世界佛教教育園區",
-   "link": "https://www.ddm.org.tw/default-fagushan/xmdoc/cont?xsmsid=0K359565063711046420&sid=0L009783864713624896",
-   "caption": ""
-  },
-  {
-   "src": "data/photos/bldg1-5.jpg",
    "w": 1280,
    "h": 960,
    "credit": "玄史生／CC0（Wikimedia Commons）",
@@ -171,7 +163,7 @@
    "caption": "​法鼓山大殿，時逢農曆大年初四，所以內外皆懸紅燈籠。（AI 去除人物）"
   },
   {
-   "src": "data/photos/bldg1-6.jpg",
+   "src": "data/photos/bldg1-5.jpg",
    "w": 1200,
    "h": 800,
    "credit": "法鼓山世界佛教教育園區",

@@ -234,6 +234,16 @@
         6
       ],
       "_註": "第 3 張與國際會議廳的照片相同，不放"
+    },
+    "bldg1": {
+      "keep": [
+        1,
+        2,
+        3,
+        5,
+        6
+      ],
+      "_註": "第 4 張開山大典照以人群為主體，不放"
     }
   },
   "yuantong-tunnel": [
@@ -626,7 +636,7 @@
     }
   ],
   "_edited": [
-    "bldg1-5.jpg",
+    "bldg1-4.jpg",
     "caoyuan-2.jpg",
     "east-gate-1.jpg",
     "eco-garden-1.jpg",
