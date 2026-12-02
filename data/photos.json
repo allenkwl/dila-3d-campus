@@ -49,6 +49,14 @@
    "credit": "Yu tptw／CC BY-SA 4.0（Wikimedia Commons）",
    "link": "https://commons.wikimedia.org/wiki/File:Chanyue_House_20240124.jpg",
    "caption": "​法鼓文理學院禪悅書苑"
+  },
+  {
+   "src": "data/photos/dorm-chanyue-3.jpg",
+   "w": 1125,
+   "h": 736,
+   "credit": "法鼓文理學院 大願・校史館",
+   "link": "https://greatvow.dila.edu.tw/?page_id=1514",
+   "caption": "禪悅書苑中庭"
   }
  ],
  "gym": [
@@ -62,11 +70,19 @@
   },
   {
    "src": "data/photos/gym-2.jpg",
-   "w": 580,
-   "h": 388,
-   "credit": "法鼓文理學院",
-   "link": "https://www.dila.edu.tw/campus1",
-   "caption": ""
+   "w": 1280,
+   "h": 834,
+   "credit": "法鼓文理學院 大願・校史館",
+   "link": "https://greatvow.dila.edu.tw/?page_id=1514",
+   "caption": "清水混凝土量體與外梯"
+  },
+  {
+   "src": "data/photos/gym-3.jpg",
+   "w": 1280,
+   "h": 834,
+   "credit": "法鼓文理學院 大願・校史館",
+   "link": "https://greatvow.dila.edu.tw/?page_id=1514",
+   "caption": "揚生館體育場內部"
   }
  ],
  "library": [
@@ -85,6 +101,14 @@
    "credit": "Orinch／CC BY-SA 3.0（Wikimedia Commons）",
    "link": "https://commons.wikimedia.org/wiki/File:DDBC_Library_1F_interior_20091005.jpg",
    "caption": "Interior of the 1st floor of Dharma Drum Buddhist College Li"
+  },
+  {
+   "src": "data/photos/library-3.jpg",
+   "w": 1280,
+   "h": 544,
+   "credit": "法鼓文理學院圖書資訊館",
+   "link": "https://lic.dila.edu.tw/location",
+   "caption": "圖資館入口門廊"
   }
  ],
  "dorm-fayin": [
@@ -95,6 +119,14 @@
    "credit": "法鼓山世界佛教教育園區",
    "link": "https://www.ddm.org.tw/default-fagushan/xmdoc/cont?xsmsid=0K359565063711046420&sid=0L010629294315628197",
    "caption": ""
+  },
+  {
+   "src": "data/photos/dorm-fayin-2.jpg",
+   "w": 580,
+   "h": 387,
+   "credit": "法鼓文理學院",
+   "link": "https://www.dila.edu.tw/dormitory",
+   "caption": "從法印二橋看法印書苑"
   }
  ],
  "bldg1": [
@@ -437,6 +469,14 @@
    "credit": "法鼓文理學院",
    "link": "https://www.dila.edu.tw/innerpage/aF1Zt6bzU0Jq4Yi9/6f9yQ90ZI4pR2pze",
    "caption": ""
+  },
+  {
+   "src": "data/photos/yuantong-tunnel-2.jpg",
+   "w": 1280,
+   "h": 507,
+   "credit": "DILA VIDEO",
+   "link": "https://www.youtube.com/watch?v=EyNkBiUnV9k",
+   "caption": "洞口框住遠方的海印三昧石"
   }
  ],
  "haiyin-stone": [
@@ -447,6 +487,14 @@
    "credit": "法鼓文理學院",
    "link": "https://www.dila.edu.tw/innerpage/aF1Zt6bzU0Jq4Yi9/6f9yQ90ZI4pR2pze",
    "caption": ""
+  },
+  {
+   "src": "data/photos/haiyin-stone-2.jpg",
+   "w": 1280,
+   "h": 507,
+   "credit": "DILA VIDEO",
+   "link": "https://www.youtube.com/watch?v=EyNkBiUnV9k",
+   "caption": "2018 年揭幕當天"
   }
  ],
  "seven-banyans": [
@@ -493,6 +541,14 @@
    "credit": "法鼓文理學院 DILA VIDEO",
    "link": "https://www.youtube.com/watch?v=EyNkBiUnV9k",
    "caption": "草坡東緣的落羽松步道與坡底滯洪池"
+  },
+  {
+   "src": "data/photos/haiyin-walk-2.jpg",
+   "w": 1280,
+   "h": 507,
+   "credit": "DILA VIDEO",
+   "link": "https://www.youtube.com/watch?v=EyNkBiUnV9k",
+   "caption": "空拍：沿線落羽松的石板步道"
   }
  ],
  "fayin-trail": [
@@ -500,9 +556,17 @@
    "src": "data/photos/fayin-trail-1.jpg",
    "w": 1280,
    "h": 720,
-   "credit": "YouTube「走.讀.信步」",
+   "credit": "sindalo's point of view（YouTube）",
    "link": "https://www.youtube.com/watch?v=ZMeOUzbGraI",
    "caption": "法印溪畔的石板步道"
+  },
+  {
+   "src": "data/photos/fayin-trail-2.jpg",
+   "w": 1280,
+   "h": 720,
+   "credit": "sindalo's point of view（YouTube）",
+   "link": "https://www.youtube.com/watch?v=ZMeOUzbGraI",
+   "caption": "沿法印溪的冰裂紋石板步道"
   }
  ],
  "faxi-trail": [
@@ -510,9 +574,17 @@
    "src": "data/photos/faxi-trail-1.jpg",
    "w": 1280,
    "h": 720,
-   "credit": "YouTube「走.讀.信步」",
+   "credit": "sindalo's point of view（YouTube）",
    "link": "https://www.youtube.com/watch?v=ZMeOUzbGraI",
    "caption": ""
+  },
+  {
+   "src": "data/photos/faxi-trail-2.jpg",
+   "w": 1280,
+   "h": 720,
+   "credit": "sindalo's point of view（YouTube）",
+   "link": "https://www.youtube.com/watch?v=ZMeOUzbGraI",
+   "caption": "往大願橋方向的法喜步道"
   }
  ],
  "laiying-park": [
@@ -633,6 +705,70 @@
    "credit": "法鼓山世界佛教教育園區",
    "link": "https://fagushan.ddm.org.tw/xmdoc/cont?xsmsid=0K359565063711046420&sid=0L010705859949206028",
    "caption": "靈山勝境石"
+  }
+ ],
+ "east-gate": [
+  {
+   "src": "data/photos/east-gate-1.jpg",
+   "w": 1200,
+   "h": 800,
+   "credit": "法鼓山全球資訊網",
+   "link": "https://www.ddm.org.tw/xmnews/cont?xsmsid=0K297353878952538129&sid=0N098731098572921482",
+   "caption": "東校門觀景平台（推定）：2023 年校慶環境教育解說"
+  }
+ ],
+ "chan-trails": [
+  {
+   "src": "data/photos/chan-trails-1.jpg",
+   "w": 1280,
+   "h": 720,
+   "credit": "sindalo's point of view（YouTube）",
+   "link": "https://www.youtube.com/watch?v=ZMeOUzbGraI",
+   "caption": "林間石板小徑"
+  },
+  {
+   "src": "data/photos/chan-trails-2.jpg",
+   "w": 1280,
+   "h": 720,
+   "credit": "sindalo's point of view（YouTube）",
+   "link": "https://www.youtube.com/watch?v=ZMeOUzbGraI",
+   "caption": "坡地步道遠眺群山"
+  }
+ ],
+ "wuzhu-square": [
+  {
+   "src": "data/photos/wuzhu-square-1.jpg",
+   "w": 1280,
+   "h": 600,
+   "credit": "sindalo's point of view（YouTube）",
+   "link": "https://www.youtube.com/watch?v=ZMeOUzbGraI",
+   "caption": "清水混凝土「無住」碑亭"
+  },
+  {
+   "src": "data/photos/wuzhu-square-2.jpg",
+   "w": 1280,
+   "h": 720,
+   "credit": "sindalo's point of view（YouTube）",
+   "link": "https://www.youtube.com/watch?v=ZMeOUzbGraI",
+   "caption": "弧牆上的「無住」刻字"
+  }
+ ],
+ "chan-woods": [
+  {
+   "src": "data/photos/chan-woods-1.jpg",
+   "w": 1280,
+   "h": 720,
+   "credit": "sindalo's point of view（YouTube）",
+   "link": "https://www.youtube.com/watch?v=ZMeOUzbGraI",
+   "caption": "林下小徑"
+  },
+  {
+   "src": "data/photos/chan-woods-2.jpg",
+   "w": 1280,
+   "h": 720,
+   "credit": "sindalo's point of view（YouTube）",
+   "link": "https://www.youtube.com/watch?v=ZMeOUzbGraI",
+   "caption": "林中石板步道"
   }
  ]
 }

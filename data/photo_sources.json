@@ -28,6 +28,13 @@
     },
     {
       "commons": "Chanyue House 20240124.jpg"
+    },
+    {
+      "local": "dorm-chanyue-3.jpg",
+      "credit": "法鼓文理學院 大願・校史館",
+      "link": "https://greatvow.dila.edu.tw/?page_id=1514",
+      "caption": "禪悅書苑中庭",
+      "_原圖": "https://greatvow.dila.edu.tw/wp-content/uploads/2024/09/禪悅集圖.jpg"
     }
   ],
   "gym": [
@@ -37,9 +44,18 @@
       "link": "https://www.dila.edu.tw/building1"
     },
     {
-      "url": "https://www.dila.edu.tw/static/styles/images/about/campus-5.jpg",
-      "credit": "法鼓文理學院",
-      "link": "https://www.dila.edu.tw/campus1"
+      "local": "gym-2.jpg",
+      "credit": "法鼓文理學院 大願・校史館",
+      "link": "https://greatvow.dila.edu.tw/?page_id=1514",
+      "caption": "清水混凝土量體與外梯",
+      "_原圖": "https://greatvow.dila.edu.tw/wp-content/uploads/2024/09/揚生館集圖.jpg"
+    },
+    {
+      "local": "gym-3.jpg",
+      "credit": "法鼓文理學院 大願・校史館",
+      "link": "https://greatvow.dila.edu.tw/?page_id=1514",
+      "caption": "揚生館體育場內部",
+      "_原圖": "https://greatvow.dila.edu.tw/wp-content/uploads/2024/09/揚生館集圖.jpg"
     }
   ],
   "library": [
@@ -50,11 +66,25 @@
     },
     {
       "commons": "DDBC Library 1F interior 20091005.jpg"
+    },
+    {
+      "local": "library-3.jpg",
+      "credit": "法鼓文理學院圖書資訊館",
+      "link": "https://lic.dila.edu.tw/location",
+      "caption": "圖資館入口門廊",
+      "_原圖": "https://lic.dila.edu.tw/assets/images_v5/profile/location_1.jpg"
     }
   ],
   "dorm-fayin": [
     {
       "ddm": "0L010629294315628197"
+    },
+    {
+      "local": "dorm-fayin-2.jpg",
+      "credit": "法鼓文理學院",
+      "link": "https://www.dila.edu.tw/dormitory",
+      "caption": "從法印二橋看法印書苑",
+      "_原圖": "https://www.dila.edu.tw/static/styles/images/accommodation/accommodation12.jpg"
     }
   ],
   "bldg1": [
@@ -194,6 +224,13 @@
       "url": "https://www.dila.edu.tw/files/uploads/news/2018/02_CampusNews/1101/1.jpg",
       "credit": "法鼓文理學院",
       "link": "https://www.dila.edu.tw/innerpage/aF1Zt6bzU0Jq4Yi9/6f9yQ90ZI4pR2pze"
+    },
+    {
+      "local": "yuantong-tunnel-2.jpg",
+      "credit": "DILA VIDEO",
+      "link": "https://www.youtube.com/watch?v=EyNkBiUnV9k",
+      "caption": "洞口框住遠方的海印三昧石",
+      "_原圖": "https://www.youtube.com/watch?v=EyNkBiUnV9k&t=31"
     }
   ],
   "haiyin-stone": [
@@ -201,6 +238,13 @@
       "url": "https://www.dila.edu.tw/files/uploads/news/2018/02_CampusNews/1101/2.jpg",
       "credit": "法鼓文理學院",
       "link": "https://www.dila.edu.tw/innerpage/aF1Zt6bzU0Jq4Yi9/6f9yQ90ZI4pR2pze"
+    },
+    {
+      "local": "haiyin-stone-2.jpg",
+      "credit": "DILA VIDEO",
+      "link": "https://www.youtube.com/watch?v=EyNkBiUnV9k",
+      "caption": "2018 年揭幕當天",
+      "_原圖": "https://www.youtube.com/watch?v=EyNkBiUnV9k&t=181"
     }
   ],
   "seven-banyans": [
@@ -240,24 +284,45 @@
       "link": "https://www.youtube.com/watch?v=EyNkBiUnV9k",
       "caption": "草坡東緣的落羽松步道與坡底滯洪池",
       "_註": "影片截圖，手動加入"
+    },
+    {
+      "local": "haiyin-walk-2.jpg",
+      "credit": "DILA VIDEO",
+      "link": "https://www.youtube.com/watch?v=EyNkBiUnV9k",
+      "caption": "空拍：沿線落羽松的石板步道",
+      "_原圖": "https://www.youtube.com/watch?v=EyNkBiUnV9k&t=172"
     }
   ],
   "fayin-trail": [
     {
       "local": "fayin-trail-1.jpg",
-      "credit": "YouTube「走.讀.信步」",
+      "credit": "sindalo's point of view（YouTube）",
       "link": "https://www.youtube.com/watch?v=ZMeOUzbGraI",
       "caption": "法印溪畔的石板步道",
       "_註": "影片截圖，手動加入"
+    },
+    {
+      "local": "fayin-trail-2.jpg",
+      "credit": "sindalo's point of view（YouTube）",
+      "link": "https://www.youtube.com/watch?v=ZMeOUzbGraI",
+      "caption": "沿法印溪的冰裂紋石板步道",
+      "_原圖": "https://www.youtube.com/watch?v=ZMeOUzbGraI&t=221"
     }
   ],
   "faxi-trail": [
     {
       "local": "faxi-trail-1.jpg",
-      "credit": "YouTube「走.讀.信步」",
+      "credit": "sindalo's point of view（YouTube）",
       "link": "https://www.youtube.com/watch?v=ZMeOUzbGraI",
       "caption": "",
       "_註": "影片截圖，手動加入"
+    },
+    {
+      "local": "faxi-trail-2.jpg",
+      "credit": "sindalo's point of view（YouTube）",
+      "link": "https://www.youtube.com/watch?v=ZMeOUzbGraI",
+      "caption": "往大願橋方向的法喜步道",
+      "_原圖": "https://www.youtube.com/watch?v=ZMeOUzbGraI&t=405"
     }
   ],
   "laiying-park": [
@@ -366,6 +431,63 @@
       "link": "https://fagushan.ddm.org.tw/xmdoc/cont?xsmsid=0K359565063711046420&sid=0L010705859949206028",
       "caption": "靈山勝境石",
       "_註": "〈三門〉頁附圖"
+    }
+  ],
+  "east-gate": [
+    {
+      "local": "east-gate-1.jpg",
+      "credit": "法鼓山全球資訊網",
+      "link": "https://www.ddm.org.tw/xmnews/cont?xsmsid=0K297353878952538129&sid=0N098731098572921482",
+      "caption": "東校門觀景平台（推定）：2023 年校慶環境教育解說",
+      "_原圖": "https://www.ddm.org.tw/files/file_pool/1/0N098731580457343551/_9_03020.jpg"
+    }
+  ],
+  "chan-trails": [
+    {
+      "local": "chan-trails-1.jpg",
+      "credit": "sindalo's point of view（YouTube）",
+      "link": "https://www.youtube.com/watch?v=ZMeOUzbGraI",
+      "caption": "林間石板小徑",
+      "_原圖": "https://www.youtube.com/watch?v=ZMeOUzbGraI&t=645"
+    },
+    {
+      "local": "chan-trails-2.jpg",
+      "credit": "sindalo's point of view（YouTube）",
+      "link": "https://www.youtube.com/watch?v=ZMeOUzbGraI",
+      "caption": "坡地步道遠眺群山",
+      "_原圖": "https://www.youtube.com/watch?v=ZMeOUzbGraI&t=749"
+    }
+  ],
+  "wuzhu-square": [
+    {
+      "local": "wuzhu-square-1.jpg",
+      "credit": "sindalo's point of view（YouTube）",
+      "link": "https://www.youtube.com/watch?v=ZMeOUzbGraI",
+      "caption": "清水混凝土「無住」碑亭",
+      "_原圖": "https://www.youtube.com/watch?v=ZMeOUzbGraI&t=969"
+    },
+    {
+      "local": "wuzhu-square-2.jpg",
+      "credit": "sindalo's point of view（YouTube）",
+      "link": "https://www.youtube.com/watch?v=ZMeOUzbGraI",
+      "caption": "弧牆上的「無住」刻字",
+      "_原圖": "https://www.youtube.com/watch?v=ZMeOUzbGraI&t=967"
+    }
+  ],
+  "chan-woods": [
+    {
+      "local": "chan-woods-1.jpg",
+      "credit": "sindalo's point of view（YouTube）",
+      "link": "https://www.youtube.com/watch?v=ZMeOUzbGraI",
+      "caption": "林下小徑",
+      "_原圖": "https://www.youtube.com/watch?v=ZMeOUzbGraI&t=1005"
+    },
+    {
+      "local": "chan-woods-2.jpg",
+      "credit": "sindalo's point of view（YouTube）",
+      "link": "https://www.youtube.com/watch?v=ZMeOUzbGraI",
+      "caption": "林中石板步道",
+      "_原圖": "https://www.youtube.com/watch?v=ZMeOUzbGraI&t=1013"
     }
   ]
 }
