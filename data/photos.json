@@ -168,7 +168,7 @@
    "h": 960,
    "credit": "玄史生／CC0（Wikimedia Commons）",
    "link": "https://commons.wikimedia.org/wiki/File:Grand_Buddha_Hall_of_Dharma_Drum_Mountain_20110206.JPG",
-   "caption": "​法鼓山大殿，時逢農曆大年初四，所以內外皆懸紅燈籠。"
+   "caption": "​法鼓山大殿，時逢農曆大年初四，所以內外皆懸紅燈籠。（AI 去除人物）"
   },
   {
    "src": "data/photos/bldg1-6.jpg",
@@ -242,14 +242,6 @@
    "src": "data/photos/bldg3-2.jpg",
    "w": 960,
    "h": 640,
-   "credit": "法鼓山世界佛教教育園區",
-   "link": "https://www.ddm.org.tw/default-fagushan/xmdoc/cont?xsmsid=0K359565063711046420&sid=0L010590721761923000",
-   "caption": ""
-  },
-  {
-   "src": "data/photos/bldg3-3.jpg",
-   "w": 960,
-   "h": 639,
    "credit": "法鼓山世界佛教教育園區",
    "link": "https://www.ddm.org.tw/default-fagushan/xmdoc/cont?xsmsid=0K359565063711046420&sid=0L010590721761923000",
    "caption": ""
@@ -502,7 +494,7 @@
    "h": 507,
    "credit": "DILA VIDEO",
    "link": "https://www.youtube.com/watch?v=EyNkBiUnV9k",
-   "caption": "2018 年揭幕當天"
+   "caption": "2018 年揭幕當天（AI 去除人物）"
   }
  ],
  "seven-banyans": [
@@ -534,11 +526,11 @@
   },
   {
    "src": "data/photos/sea-view-2.jpg",
-   "w": 800,
-   "h": 598,
+   "w": 1280,
+   "h": 956,
    "credit": "生命之河部落格",
    "link": "http://chc750109gblog.blogspot.com/2019/01/blog-post_16.html",
-   "caption": "2018 年啟用活動"
+   "caption": "2018 年啟用活動（AI 去除人物）"
   }
  ],
  "haiyin-walk": [
@@ -642,11 +634,11 @@
   },
   {
    "src": "data/photos/streamside-trail-3.jpg",
-   "w": 1200,
-   "h": 800,
+   "w": 1280,
+   "h": 853,
    "credit": "法鼓山全球資訊網",
    "link": "https://www.ddm.org.tw/xmnews/cont?xsmsid=0K297353878952538129&sid=0Q110606882488941330",
-   "caption": "空拍法鼓路與溪畔步道上的朝山隊伍"
+   "caption": "空拍法鼓路與溪畔步道上的朝山隊伍（AI 去除人物）"
   }
  ],
  "huabaxian-park": [
@@ -806,11 +798,11 @@
  "east-gate": [
   {
    "src": "data/photos/east-gate-1.jpg",
-   "w": 1200,
-   "h": 800,
+   "w": 1280,
+   "h": 853,
    "credit": "法鼓山全球資訊網",
    "link": "https://www.ddm.org.tw/xmnews/cont?xsmsid=0K297353878952538129&sid=0N098731098572921482",
-   "caption": "東校門觀景平台（推定）：2023 年校慶環境教育解說"
+   "caption": "東校門觀景平台（推定）：2023 年校慶環境教育解說（AI 去除人物）"
   }
  ],
  "chan-trails": [
@@ -878,21 +870,21 @@
   },
   {
    "src": "data/photos/caoyuan-2.jpg",
-   "w": 1200,
-   "h": 718,
+   "w": 1280,
+   "h": 766,
    "credit": "徐肇昌 攝／《法鼓雜誌》",
    "link": "https://anhe.ddm.org.tw/maze/395/page8.html",
-   "caption": "植存家屬從書苑前廣場出發"
+   "caption": "植存家屬從書苑前廣場出發（AI 去除人物）"
   }
  ],
  "eco-garden": [
   {
    "src": "data/photos/eco-garden-1.jpg",
-   "w": 1200,
-   "h": 700,
+   "w": 1280,
+   "h": 747,
    "credit": "廖順得 攝／《法鼓雜誌》",
    "link": "https://anhe.ddm.org.tw/maze/395/page8.html",
-   "caption": "植存區草坪與石階步道"
+   "caption": "植存區草坪與石階步道（AI 去除人物）"
   },
   {
    "src": "data/photos/eco-garden-2.jpg",

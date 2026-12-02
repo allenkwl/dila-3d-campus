@@ -60,6 +60,10 @@ def main():
         photos = []
         for n, e in enumerate(entries[:6], 1):
             fn = f'{pid}-{n}.jpg'
+            if fn in src.get('_edited', []) and os.path.exists(os.path.join(OUT, fn)):   # 手動修過的圖（AI 去除人物等）不覆蓋
+                im = Image.open(os.path.join(OUT, fn))
+                photos.append({'src': f'data/photos/{fn}', 'w': im.width, 'h': im.height, 'credit': e['credit'], 'link': e['link'], 'caption': (e.get('caption', '') + '（AI 去除人物）').lstrip()})
+                continue
             try:
                 im = Image.open(BytesIO(get(e['img']))).convert('RGB')
             except Exception as ex:
