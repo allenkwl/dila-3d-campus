@@ -297,33 +297,10 @@
   ],
   "sea-view": [
     {
-      "local": "sea-view-1.jpg",
-      "credit": "法鼓文理學院 DILA VIDEO",
-      "link": "https://www.youtube.com/watch?v=EyNkBiUnV9k",
-      "caption": "空拍：圓通海印隧道與觀海區",
-      "_註": "影片截圖，手動加入"
-    },
-    {
       "url": "https://blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEigCh1hWRhNdzeToEII3WI5gVva9stiSSI7kmUWZX9jwYaKH77bdlHOmp0BOkxD7Rc8u1KP5q7IcIEeUpXl7uhh2oN7EJ3FF34uFOxy_jvwLAkAJYgNKa2-pNr7fYz25Pl_nYIbPf2JEy8/s1600/IMG_20181114_135329.jpg",
       "credit": "生命之河部落格",
       "link": "http://chc750109gblog.blogspot.com/2019/01/blog-post_16.html",
-      "caption": "2018 年啟用活動"
-    }
-  ],
-  "haiyin-walk": [
-    {
-      "local": "haiyin-walk-1.jpg",
-      "credit": "法鼓文理學院 DILA VIDEO",
-      "link": "https://www.youtube.com/watch?v=EyNkBiUnV9k",
-      "caption": "草坡東緣的落羽松步道與坡底滯洪池",
-      "_註": "影片截圖，手動加入"
-    },
-    {
-      "local": "haiyin-walk-2.jpg",
-      "credit": "DILA VIDEO",
-      "link": "https://www.youtube.com/watch?v=EyNkBiUnV9k",
-      "caption": "空拍：沿線落羽松的石板步道",
-      "_原圖": "https://www.youtube.com/watch?v=EyNkBiUnV9k&t=172"
+      "caption": "觀海區草坡與海印三昧石，遠眺海面"
     }
   ],
   "fayin-trail": [
@@ -543,15 +520,6 @@
       "_原圖": "https://www.dharmadrum.org/wcbe/portal_b8_cnt.php?btn=b8&folder_id=12"
     }
   ],
-  "east-gate": [
-    {
-      "local": "east-gate-1.jpg",
-      "credit": "法鼓山全球資訊網",
-      "link": "https://www.ddm.org.tw/xmnews/cont?xsmsid=0K297353878952538129&sid=0N098731098572921482",
-      "caption": "東校門觀景平台（推定）：2023 年校慶環境教育解說",
-      "_原圖": "https://www.ddm.org.tw/files/file_pool/1/0N098731580457343551/_9_03020.jpg"
-    }
-  ],
   "chan-trails": [
     {
       "local": "chan-trails-1.jpg",
@@ -644,7 +612,6 @@
   "_edited": [
     "bldg1-4.jpg",
     "caoyuan-2.jpg",
-    "east-gate-1.jpg",
     "eco-garden-1.jpg",
     "haiyin-stone-2.jpg",
     "sea-view-2.jpg",
