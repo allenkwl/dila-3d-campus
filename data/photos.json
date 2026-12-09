@@ -483,6 +483,22 @@
    "credit": "生命之河部落格",
    "link": "http://chc750109gblog.blogspot.com/2019/01/blog-post_16.html",
    "caption": "觀海區草坡與海印三昧石，遠眺海面（AI 去除人物）"
+  },
+  {
+   "src": "data/photos/sea-view-3.jpg",
+   "w": 1280,
+   "h": 960,
+   "credit": "法鼓文理學院",
+   "link": "https://www.dila.edu.tw/",
+   "caption": "從觀海區草坡遠眺金山海岸與燭台雙嶼"
+  },
+  {
+   "src": "data/photos/sea-view-4.jpg",
+   "w": 1280,
+   "h": 960,
+   "credit": "法鼓文理學院",
+   "link": "https://www.dila.edu.tw/",
+   "caption": "觀海區草坡與遠方海面"
   }
  ],
  "fayin-trail": [
@@ -827,6 +843,94 @@
    "credit": "《金山有情》季刊",
    "link": "https://goldminers.ddm.org.tw/dharmadrum/dm19_20070101.html",
    "caption": "山神廟（西福宮），2006 年改建"
+  }
+ ],
+ "north-gate": [
+  {
+   "src": "data/photos/north-gate-1.jpg",
+   "w": 1280,
+   "h": 720,
+   "credit": "法鼓文理學院",
+   "link": "https://www.dila.edu.tw/",
+   "caption": "北校門清水模牆上的校名與「北校門」字樣"
+  }
+ ],
+ "east-gate": [
+  {
+   "src": "data/photos/east-gate-1.jpg",
+   "w": 1280,
+   "h": 960,
+   "credit": "法鼓文理學院",
+   "link": "https://www.dila.edu.tw/",
+   "caption": "東校門入口與伸縮門"
+  },
+  {
+   "src": "data/photos/east-gate-2.jpg",
+   "w": 1280,
+   "h": 960,
+   "credit": "法鼓文理學院",
+   "link": "https://www.dila.edu.tw/",
+   "caption": "從東校門一帶遠眺法鼓山園區與大屯山系"
+  },
+  {
+   "src": "data/photos/east-gate-3.jpg",
+   "w": 1280,
+   "h": 960,
+   "credit": "法鼓文理學院",
+   "link": "https://www.dila.edu.tw/",
+   "caption": "東校門旁的觀景平台"
+  }
+ ],
+ "fayue-trail": [
+  {
+   "src": "data/photos/fayue-trail-1.jpg",
+   "w": 1108,
+   "h": 1477,
+   "credit": "法鼓文理學院",
+   "link": "https://www.dila.edu.tw/",
+   "caption": "法悅步道的石板路"
+  },
+  {
+   "src": "data/photos/fayue-trail-2.jpg",
+   "w": 1280,
+   "h": 960,
+   "credit": "法鼓文理學院",
+   "link": "https://www.dila.edu.tw/",
+   "caption": "法悅步道旁的草坡與坐石"
+  },
+  {
+   "src": "data/photos/fayue-trail-3.jpg",
+   "w": 1108,
+   "h": 1477,
+   "credit": "法鼓文理學院",
+   "link": "https://www.dila.edu.tw/",
+   "caption": "法悅步道兩旁的林木"
+  }
+ ],
+ "haiyin-walk": [
+  {
+   "src": "data/photos/haiyin-walk-1.jpg",
+   "w": 1108,
+   "h": 1477,
+   "credit": "法鼓文理學院",
+   "link": "https://www.dila.edu.tw/",
+   "caption": "落羽松夾道的石板步道"
+  },
+  {
+   "src": "data/photos/haiyin-walk-2.jpg",
+   "w": 1280,
+   "h": 960,
+   "credit": "法鼓文理學院",
+   "link": "https://www.dila.edu.tw/",
+   "caption": "步道東側的觀海區草坡"
+  },
+  {
+   "src": "data/photos/haiyin-walk-3.jpg",
+   "w": 1280,
+   "h": 960,
+   "credit": "法鼓文理學院",
+   "link": "https://www.dila.edu.tw/",
+   "caption": "落羽松林間的步道"
   }
  ]
 }

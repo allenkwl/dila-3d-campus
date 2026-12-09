@@ -754,7 +754,7 @@ function showPhoto(i) {
   gal.i = (i + n) % n;
   const ph = gal.list[gal.i];
   const img = modal.querySelector('.gallery-main img');
-  img.src = ph.src;
+  img.src = withV(ph.src);
   img.alt = ph.caption || '';
   modal.querySelector('.gallery-count').textContent = `${gal.i + 1} / ${n}`;
   modal.querySelector('figcaption').innerHTML =
@@ -773,7 +773,7 @@ function openModal(id) {
   modal.querySelector('.no-photo').hidden = has;
   modal.querySelectorAll('.gallery .nav').forEach((b) => { b.hidden = gal.list.length < 2; });
   modal.querySelector('.thumbs').innerHTML = gal.list.length > 1
-    ? gal.list.map((ph, k) => `<button data-k="${k}" aria-label="第 ${k + 1} 張"><img src="${esc(ph.src)}" alt="" loading="lazy"></button>`).join('') : '';
+    ? gal.list.map((ph, k) => `<button data-k="${k}" aria-label="第 ${k + 1} 張"><img src="${esc(withV(ph.src))}" alt="" loading="lazy"></button>`).join('') : '';
   modal.querySelector('.facts').innerHTML = (d.facts || []).map((f) => `<li>${esc(f)}</li>`).join('');
   modal.querySelector('.detail').innerHTML = (d.detail || p.desc || '').split(/\n\n+/).map((t) => `<p>${esc(t)}</p>`).join('');
   const srcs = d.sources || (p.source ? [p.source] : []);
