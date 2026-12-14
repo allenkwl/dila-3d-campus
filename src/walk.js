@@ -647,6 +647,22 @@ export function createWalk(ctx) {
     if (grass.instanceColor) grass.instanceColor.needsUpdate = true;
   }
 
+  // ---------- 天空（抬頭看得到漸層，地平線接霧色） ----------
+  const skyGeo = new THREE.SphereGeometry(4500, 32, 16);
+  skyGeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(skyGeo.attributes.position.count * 3), 3));
+  const sky = new THREE.Mesh(skyGeo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false }));
+  sky.renderOrder = -1; sky.visible = false; sky.frustumCulled = false;
+  scene.add(sky);
+  const ZENITH = new THREE.Color('#5d93cf'), tmpSky = new THREE.Color();
+  function paintSky() {
+    const p = skyGeo.attributes.position, c = skyGeo.attributes.color, h = scene.fog.color;
+    for (let i = 0; i < p.count; i++) {
+      const t = Math.max(0, p.getY(i) / 4500);
+      tmpSky.copy(h).lerp(ZENITH, Math.pow(t, 0.6) * 0.75).toArray(c.array, i * 3);
+    }
+    c.needsUpdate = true;
+  }
+
   // ---------- 介面 ----------
   const mapEl = canvas.parentElement;
   const hud = document.createElement('div');
@@ -654,16 +670,14 @@ export function createWalk(ctx) {
   const coarse = matchMedia('(pointer: coarse)').matches;
   hud.innerHTML = `
     <div class="walk-bar">
-      <span class="walk-tip">${coarse ? '左下搖桿走路・拖曳畫面轉視角・點地面走過去' : 'WASD／方向鍵走・Shift 跑・拖曳轉視角・點地面走過去'}</span>
+      <span class="walk-tip">${coarse ? '左下搖桿走路・拖曳畫面環顧（往上拖抬頭看天）・點地面走過去' : 'WASD／方向鍵走・Shift 跑・拖曳或雙指滑動環顧（往上拖抬頭看天）・R F 抬頭低頭・點地面走過去'}</span>
       <button class="walk-trail" hidden>沿步道走</button>
-      <button class="walk-sight" title="看得多遠（遠處的霧）">視野：中</button>
       <button class="walk-exit">結束散步${coarse ? '' : '（Esc）'}</button>
     </div>
     <button class="walk-near" hidden></button>
     <div class="walk-joy" ${coarse ? '' : 'hidden'}><div class="walk-knob"></div></div>`;
   hud.hidden = true;
   mapEl.append(hud);
-  const sightBtn = hud.querySelector('.walk-sight');
   const nearBtn = hud.querySelector('.walk-near'), trailBtn = hud.querySelector('.walk-trail'), tip = hud.querySelector('.walk-tip');
   const marker = new THREE.Mesh(new THREE.RingGeometry(0.35, 0.5, 28), new THREE.MeshBasicMaterial({ color: '#ff8a2a', transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide }));
   marker.rotation.x = -Math.PI / 2;
@@ -673,6 +687,7 @@ export function createWalk(ctx) {
   // ---------- 狀態 ----------
   const pos = new THREE.Vector3(), vel = new THREE.Vector2();
   let heading = 0, phase = 0, yaw = 0, pitch = 0.32, dist = 8, path = null, pathLabel = '';
+  const PITCH_MIN = -1.1, CAM_LOW = 0.04;   // pitch < CAM_LOW：鏡頭貼在人物後方、改成抬頭往上看
   let lastUser = 0, intro = null, nearPlace = null, last = 0;
   const keys = new Set(), joy = { x: 0, y: 0, on: false };
   const saved = {};
@@ -720,6 +735,7 @@ export function createWalk(ctx) {
     mapEl.classList.remove('walking');
     keys.clear(); joy.x = joy.y = 0;
     restoreTrees();
+    sky.visible = false;
     grass.count = 0; grassAt = null;
     uDetail.value = 0;
     camera.near = saved.near; camera.updateProjectionMatrix();
@@ -732,20 +748,10 @@ export function createWalk(ctx) {
     ctx.flyTo(pos.clone(), 170, 0.95, yaw);
   }
   function pick(o, ks) { return Object.fromEntries(ks.map((k) => [k, o[k]])); }
-  // 視野：近（霧濃、有空氣感）／中／遠（看得到遠山與海）
-  const SIGHT = { 近: [120, 700], 中: [220, 1500], 遠: [900, 5000] };
-  let sight = SIGHT[localStorage.getItem('campus3d.sight')] ? localStorage.getItem('campus3d.sight') : '中';
-  sightBtn.addEventListener('click', () => {
-    const ks = Object.keys(SIGHT);
-    sight = ks[(ks.indexOf(sight) + 1) % ks.length];
-    try { localStorage.setItem('campus3d.sight', sight); } catch {}
-    applyFog();
-  });
   function applyFog() {
     // 走路時霧拉近：遠處粗略的部分淡掉，也比較有空氣感
-    const [n, f] = SIGHT[sight];
-    scene.fog.near = n; scene.fog.far = f;
-    sightBtn.textContent = `視野：${sight}`;
+    scene.fog.near = 900; scene.fog.far = 5000;   // 視野固定看得遠（遠山、海）
+    paintSky(); sky.visible = true;
   }
   // 窄螢幕：選地標時清單會把頁面往下捲，散步時把地圖捲回畫面頂端（工具列才看得到）
   function showMap() { requestAnimationFrame(() => { if (mapEl.getBoundingClientRect().top < 0) mapEl.scrollIntoView({ block: 'start' }); }); }
@@ -829,6 +835,8 @@ export function createWalk(ctx) {
     if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') keys.add('run');
     else if (e.code === 'KeyQ') { yaw += 0.12; lastUser = performance.now(); }
     else if (e.code === 'KeyE') { yaw -= 0.12; lastUser = performance.now(); }
+    else if (e.code === 'KeyR' || e.code === 'PageUp') { pitch = Math.max(PITCH_MIN, pitch - 0.1); lastUser = performance.now(); }
+    else if (e.code === 'KeyF' || e.code === 'PageDown') { pitch = Math.min(1.3, pitch + 0.1); lastUser = performance.now(); }
     else if (MOVE[e.code]) { keys.add(MOVE[e.code]); path = null; marker.visible = false; e.preventDefault(); }
     e.stopImmediatePropagation();
   }, true);
@@ -857,7 +865,7 @@ export function createWalk(ctx) {
       return;
     }
     yaw -= (e.clientX - prev[0]) * 0.006;
-    pitch = THREE.MathUtils.clamp(pitch + (e.clientY - prev[1]) * 0.004, 0.02, 1.3);
+    pitch = THREE.MathUtils.clamp(pitch + (e.clientY - prev[1]) * 0.004, PITCH_MIN, 1.3);
     lastUser = performance.now();
   });
   const up = (e) => {
@@ -879,8 +887,12 @@ export function createWalk(ctx) {
     if (!state.active) return;
     e.preventDefault(); e.stopImmediatePropagation();
     if (e.ctrlKey) dist = THREE.MathUtils.clamp(dist * Math.exp(e.deltaY * 0.01), 2.5, 45);   // 觸控板捏合
-    else if (e.deltaX !== 0 && Math.abs(e.deltaX) > Math.abs(e.deltaY)) { yaw -= e.deltaX * 0.004; lastUser = performance.now(); }
-    else dist = THREE.MathUtils.clamp(dist * Math.exp(e.deltaY * 0.0012), 2.5, 45);
+    else if (e.deltaMode === 0 && (e.deltaX !== 0 || !Number.isInteger(e.deltaY) || Math.abs(e.deltaY) < 40)) {
+      // 觸控板雙指滑動：環顧四周（左右轉、上下抬頭低頭）
+      yaw -= e.deltaX * 0.004;
+      pitch = THREE.MathUtils.clamp(pitch + e.deltaY * 0.003, PITCH_MIN, 1.3);
+      lastUser = performance.now();
+    } else dist = THREE.MathUtils.clamp(dist * Math.exp(e.deltaY * 0.0012), 2.5, 45);   // 滑鼠滾輪
   }, { capture: true, passive: false });
 
   const joyEl = hud.querySelector('.walk-joy'), knob = joyEl.querySelector('.walk-knob');
@@ -957,7 +969,8 @@ export function createWalk(ctx) {
     // 鏡頭：在人物後上方，被建物擋住就拉近
     camTgt.set(pos.x, pos.y + 1.45, pos.z);
     let dd = dist;
-    const ox = Math.sin(yaw) * Math.cos(pitch), oy = Math.sin(pitch), oz = Math.cos(yaw) * Math.cos(pitch);
+    const cp = Math.max(pitch, CAM_LOW), lookUp = Math.max(0, CAM_LOW - pitch);
+    const ox = Math.sin(yaw) * Math.cos(cp), oy = Math.sin(cp), oz = Math.cos(yaw) * Math.cos(cp);
     for (let t = 0.6; t <= dist; t += 0.4) {
       const x = camTgt.x + ox * t, y = camTgt.y + oy * t, z = camTgt.z + oz * t, kk = idx(x, z);
       const code = kk >= 0 ? grid[kk] : 0;
@@ -974,7 +987,11 @@ export function createWalk(ctx) {
       camera.position.copy(camWant);
       controls.target.copy(camTgt);
     }
-    camera.lookAt(controls.target);
+    if (lookUp > 0) {   // 抬頭：視線從人物頭部再往上轉
+      const hd = Math.hypot(camTgt.x - camera.position.x, camTgt.z - camera.position.z) || 1;
+      camera.lookAt(camTgt.x, camTgt.y + Math.tan(Math.min(lookUp, 1.35)) * hd, camTgt.z);
+    } else camera.lookAt(controls.target);
+    sky.position.copy(camera.position);
     // 陰影只算人物附近，比較清楚
     sun.target.position.set(pos.x, pos.y, pos.z);
     sun.position.copy(sun.target.position).addScaledVector(SUN_DIR, 700);

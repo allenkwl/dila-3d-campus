@@ -124,6 +124,6 @@ python3 scripts/fetch_tiles.py terrain && python3 scripts/fetch_tiles.py ortho 1
 - 只在人物附近換上細緻的樹（葉叢貼圖）、長草（依空拍圖綠色處）、地面細紋，並收緊陰影範圍。
 - 人偶是陳定銘校長：服裝依官網照片（深灰西裝、白襯衫、藍色斜紋領帶），臉是官網照片（dila.edu.tw/president）用 Codex 轉成的卡通貼圖 `data/avatar_face.png`。
 - 步道鋪面（src/paving.js，依實拍照片）：法喜步道＝長方形石板＋路緣石＋中間草縫；木棧步道＝紅褐木板；生命園區步道＝淺灰小石；其他＝深灰冰裂紋板岩。步道色帶比地面高 0.4 公尺，人走在上面會跟著墊高。
-- 視野按鈕（散步工具列）：近／中／遠切換遠處的霧（120–700／220–1500／900–5000 公尺），記在 localStorage。
+- 視野固定看得遠（霧 900–5000 公尺）。視角：拖曳／觸控板雙指滑動環顧，往上拖會讓鏡頭貼低、抬頭看天（pitch 可到 -1.1）；R F／PageUp PageDown 抬頭低頭；滑鼠滾輪與捏合是遠近。
 - 石刻字：overrides.extras 的 boulder 可加 `carve`（face front/back、vertical、w/h、lines），用 DecalGeometry 投影到石面；海印三昧石正面刻詩、背面「海印三昧」（字型用楷體代替篆書／草書）。
 - 海印步道：沿落羽松夾道（兩排 treeRow）的步道，鋪面 needle＝淺灰大石板、縫裡積松針。
