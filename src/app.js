@@ -468,7 +468,7 @@ function makeTunnel(x) {
   g.rotation.x = -Math.atan2(dy, L);
   const white = lam(x.ring || '#e9e7e1'), wallMat = lam(x.wall || '#aaa69b');
   // 洞身：上半圓筒＋兩側直牆＋路面
-  const shell = new THREE.Mesh(new THREE.CylinderGeometry(r, r, L, 32, 1, true, Math.PI / 2, Math.PI), new THREE.MeshLambertMaterial({ color: x.ring || '#e9e7e1', side: THREE.DoubleSide }));
+  const shell = new THREE.Mesh(new THREE.CylinderGeometry(r, r, L, 32, 1, true, Math.PI / 2, Math.PI), new THREE.MeshLambertMaterial({ color: x.ring || '#e9e7e1', emissive: '#6a6964', side: THREE.DoubleSide }));
   shell.rotation.x = Math.PI / 2;
   shell.position.y = yc;
   g.add(shell);
@@ -916,6 +916,22 @@ function surfY(x, z) {
   }
   return groundY(x, z);
 }
+// 隧道洞身範圍（含洞口外 1 公尺）：路面由隧道模型自己鋪，道路色帶在這裡不畫，免得疊出起伏
+function inTunnelFoot(x, z) {
+  if (!tunnelX) return false;
+  const [a, b] = tunnelX.path, dx = b[0] - a[0], dz = b[2] - a[2], L = Math.hypot(dx, dz);
+  const u = ((x - a[0]) * dx + (z - a[2]) * dz) / L, v = Math.abs((-(x - a[0]) * dz + (z - a[2]) * dx) / L);
+  return u > -1 && u < L + 1 && v < tunnelX.W / 2;
+}
+const dropTunnelTris = (pos, uv) => {
+  const P = [], U = [];
+  for (let i = 0; i < pos.length; i += 9) {
+    if (inTunnelFoot((pos[i] + pos[i + 3] + pos[i + 6]) / 3, (pos[i + 2] + pos[i + 5] + pos[i + 8]) / 3)) continue;
+    P.push(...pos.slice(i, i + 9));
+    if (uv) U.push(...uv.slice((i / 9) * 6, (i / 9) * 6 + 6));
+  }
+  return { pos: P, uv: U };
+};
 // OSM 道路穿隧道的線和隧道軸線不完全重合：隧道範圍內的點拉回軸線上，路才會筆直穿過洞身
 function snapTunnel([x, z]) {
   if (!tunnelX) return [x, z];
@@ -952,7 +968,7 @@ function flatMesh(pos, color) {
   scene.add(m);
   return m;
 }
-const roadMesh = flatMesh((data.roads || []).flatMap((r) => ribbon(r.pts, r.w, 0.35)), '#d9d2c3');
+const roadMesh = flatMesh(dropTunnelTris((data.roads || []).flatMap((r) => ribbon(r.pts, r.w, 0.35))).pos, '#d9d2c3');
 const roadEdge = flatMesh((data.roads || []).filter((r) => r.w >= 4).flatMap((r) => ribbon(r.pts, r.w + 1.6, 0.25)), '#b9b09d');
 // 步道：石板色窄帶，各畫風都顯示（道路在寫實風會隱藏，步道不隱藏）
 // 步道：依實拍照片的鋪面貼圖（src/paving.js）；各畫風都顯示（道路在寫實風會隱藏，步道不隱藏）
@@ -992,7 +1008,7 @@ function ribbonUV(pts, w, lift) {
     const [a, b] = tunnelX.path, L = Math.hypot(b[0] - a[0], b[2] - a[2]);
     const tex = pavingTexture('asphalt', renderer);
     tex.repeat.set(1, (L + 2) / (tunnelX.r * 2));
-    tr.material = new THREE.MeshLambertMaterial({ map: tex });
+    tr.material = new THREE.MeshLambertMaterial({ map: tex, emissive: '#ffffff', emissiveMap: tex, emissiveIntensity: 0.35 });
     tr.receiveShadow = true;
   }
 }
@@ -1001,7 +1017,7 @@ const walkRoads = [];
 {
   const add = (rs, kind, w0, lift) => {
     const pos = [], uv = [];
-    for (const r of rs) { const q = ribbonUV(r.pts, r.w + w0, lift); pos.push(...q.pos); uv.push(...q.uv); }
+    for (const r of rs) { const q = dropTunnelTris(...Object.values(ribbonUV(r.pts, r.w + w0, lift))); for (const v of q.pos) pos.push(v); for (const v of q.uv) uv.push(v); }
     if (!pos.length) return;
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));

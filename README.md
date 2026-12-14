@@ -129,3 +129,4 @@ python3 scripts/fetch_tiles.py terrain && python3 scripts/fetch_tiles.py ortho 1
 - 海印步道：沿落羽松夾道（兩排 treeRow）的步道，鋪面 needle＝淺灰大石板、縫裡積松針。
 - 散步時道路：車道（寬 ≥3 m）鋪柏油（白邊線＋路緣石），人行道鋪水泥；穿隧道的路段拉回隧道軸線、貼隧道地面，隧道內路面也是柏油。
 - 建置時清樹：隧道洞身（含洞口前後 6 m）與大願橋兩側 4 m 內不長樹（scripts/build_data.py）。
+- 觀海區望海視線：overrides 加一個 clearTrees 扇形（法海路邊往東、東南 35°–165°、420 m），從馬路就看得到金山平原與海；海印步道落羽松保留。隧道洞身內不畫道路色帶（避免和隧道路面疊出起伏），洞身與路面帶自發光調亮。
