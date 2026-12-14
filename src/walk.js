@@ -267,17 +267,42 @@ export function createWalk(ctx) {
   const armL = limb(-0.26, 1.43, 0.62, 0.06, suit), armR = limb(0.26, 1.43, 0.62, 0.06, suit);
   for (const a of [armL, armR]) { part(new THREE.CylinderGeometry(0.05, 0.05, 0.03, 8), white, 0, -0.6, 0, a); part(new THREE.SphereGeometry(0.05, 8, 6), skin, 0, -0.65, 0, a); }
   part(new THREE.CylinderGeometry(0.05, 0.06, 0.08, 8), skin, 0, 1.52, 0);
-  const HR = 0.14, FACE_L = Math.PI * 0.62;
+  // 頭：蛋形（前後扁、下巴收）。卡通頭像用「正面投影」貼上：從正前方投過去，正面看比例和原圖一樣；
+  // 圖的背景已去掉，透出底下的頭（頭頂、後腦是頭髮色，其他是膚色），側面自然接上。
+  const RX = 0.125, RY = 0.157, RZ = 0.135;
+  const IMG = { cx: 255, cy: 216, hw: 170, hh: 208.5, size: 512 };   // 圖上頭部中心與半寬、半高（像素，含耳朵、頭頂到下巴）
+  const hairC = new THREE.Color('#2c2724'), skinC = new THREE.Color('#eba67c'), tmpHC = new THREE.Color();
+  function eggGeo(k) {
+    const g = new THREE.SphereGeometry(1, 48, 36), p = g.attributes.position;
+    const col = new Float32Array(p.count * 4), uv = g.attributes.uv;
+    for (let i = 0; i < p.count; i++) {
+      let x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+      const jaw = y < 0 ? 1 - 0.3 * y * y : 1;
+      x *= RX * jaw * k; y *= RY * k; z *= RZ * (y < 0 ? 1 - 0.15 * (y / RY) ** 2 : 1) * k;
+      p.setXYZ(i, x, y, z);
+      uv.setXY(i, (IMG.cx + (x / RX) * IMG.hw) / IMG.size, 1 - (IMG.cy - (y / RY) * IMG.hh) / IMG.size);
+      const line = RY * (0.28 - 0.85 * Math.max(0, -z / RZ));   // 髮線：前額高、往後腦逐漸壓低
+      tmpHC.copy(skinC).lerp(hairC, THREE.MathUtils.smoothstep(y, line - 0.012, line + 0.012)).toArray(col, i * 4);
+      col[i * 4 + 3] = THREE.MathUtils.clamp((z / RZ + 0.3) / 0.5, 0, 1);   // 貼圖往側面漸淡（底下的頭只用 RGB）
+    }
+    g.setAttribute('color', new THREE.BufferAttribute(col, 4));
+    g.computeVertexNormals();
+    return g;
+  }
   const headG = new THREE.Group();
-  headG.position.set(0, 1.675, 0.01);
-  headG.scale.set(1, 1.12, 1);
+  headG.position.set(0, 1.68, 0.01);
   hero.add(headG);
-  part(new THREE.SphereGeometry(HR, 20, 14), skin, 0, 0, 0, headG);
-  for (const s of [-1, 1]) part(new THREE.SphereGeometry(0.028, 8, 6), skin, s * HR * 0.98, -0.01, 0, headG).scale.set(0.5, 1, 0.8);   // 耳朵
-  part(new THREE.SphereGeometry(HR * 1.05, 24, 10, 0, Math.PI * 2, 0, Math.PI * 0.3), hair, 0, 0.004, -0.004, headG);                  // 頭頂
-  part(new THREE.SphereGeometry(HR * 1.04, 20, 12, Math.PI / 2 + FACE_L / 2 + 0.25, Math.PI * 2 - FACE_L - 0.5, 0, Math.PI * 0.6), hair, 0, 0, -0.004, headG);   // 後腦
-  const faceMat = new THREE.MeshLambertMaterial({ color: '#ffffff', transparent: true });
-  const face = part(new THREE.SphereGeometry(HR * 1.012, 32, 24, Math.PI / 2 - FACE_L / 2, FACE_L, Math.PI * 0.18, Math.PI * 0.64), faceMat, 0, 0, 0, headG);
+  part(eggGeo(1), new THREE.MeshLambertMaterial({ vertexColors: true }), 0, 0, 0, headG);
+  const faceGeo = (() => {   // 只留前半（z > -0.3），給貼圖用
+    const g = eggGeo(1.006), p = g.attributes.position, src = g.index.array, keep = [];
+    const c = g.attributes.color;
+    for (let i = 0; i < c.count; i++) c.setXYZ(i, 1, 1, 1);   // 貼圖保持原色，只留漸淡的 alpha
+    for (let t = 0; t < src.length; t += 3) if ([0, 1, 2].every((q) => p.getZ(src[t + q]) > -0.3 * RZ)) keep.push(src[t], src[t + 1], src[t + 2]);
+    g.setIndex(keep);
+    return g;
+  })();
+  const faceMat = new THREE.MeshLambertMaterial({ color: '#ffffff', transparent: true, alphaTest: 0.02, vertexColors: true, depthWrite: false });
+  const face = part(faceGeo, faceMat, 0, 0, 0, headG);
   face.visible = false;
   new THREE.TextureLoader().load(ctx.withV('data/avatar_face.png'), (t) => { t.colorSpace = THREE.SRGBColorSpace; faceMat.map = t; faceMat.needsUpdate = true; face.visible = true; });
   hero.visible = false;
