@@ -494,15 +494,20 @@ export function createWalk(ctx) {
   // 擋在鏡頭與人物之間、或鏡頭鑽進樹冠的近處樹，暫時藏起來
   const segP = new THREE.Vector3(), cen = new THREE.Vector3();
   function seeThrough() {
-    const A = camera.position, B = camTgt, AB = new THREE.Vector3().subVectors(B, A), L2 = AB.lengthSq() || 1;
+    const A = camera.position, B = camTgt, AB = new THREE.Vector3().subVectors(B, A);
     for (const ns of nearSets) {
       let dirty = false;
       ns.zeroed.forEach((i, n) => {
         const e = ns.orig, sx = Math.hypot(e[i * 16], e[i * 16 + 1], e[i * 16 + 2]), sy = Math.hypot(e[i * 16 + 4], e[i * 16 + 5], e[i * 16 + 6]);
-        cen.set(e[i * 16 + 12], e[i * 16 + 13] + sy * 0.3, e[i * 16 + 14]);
-        const t = THREE.MathUtils.clamp(segP.subVectors(cen, A).dot(AB) / L2, 0, 1);
-        segP.copy(A).addScaledVector(AB, t);
-        const hide = segP.distanceTo(cen) < sx * 1.3 + 0.6;
+        // 樹看成直立圓柱（半徑≈樹冠、高≈樹高）：鏡頭到人物的視線只要穿過就藏起來（高瘦的落羽松也算得到）
+        const bb = ns.near.geometry.boundingBox ?? (ns.near.geometry.computeBoundingBox(), ns.near.geometry.boundingBox);
+        const bx = e[i * 16 + 12], by = e[i * 16 + 13], bz = e[i * 16 + 14];
+        const r = Math.max(bb.max.x, -bb.min.x, bb.max.z, -bb.min.z) * sx + 0.6, y0 = by + bb.min.y * sy - 0.3, y1 = by + bb.max.y * sy + 0.3;
+        let hide = false;
+        for (let k = 0; k <= 8 && !hide; k++) {
+          segP.copy(A).addScaledVector(AB, k / 8);
+          hide = Math.hypot(segP.x - bx, segP.z - bz) < r && segP.y > y0 && segP.y < y1;
+        }
         if (hide !== !!ns.hidden?.has(n)) {
           ns.hidden ??= new Set();
           if (hide) { ns.hidden.add(n); ns.near.setMatrixAt(n, ZERO); }
@@ -651,12 +656,14 @@ export function createWalk(ctx) {
     <div class="walk-bar">
       <span class="walk-tip">${coarse ? '左下搖桿走路・拖曳畫面轉視角・點地面走過去' : 'WASD／方向鍵走・Shift 跑・拖曳轉視角・點地面走過去'}</span>
       <button class="walk-trail" hidden>沿步道走</button>
+      <button class="walk-sight" title="看得多遠（遠處的霧）">視野：中</button>
       <button class="walk-exit">結束散步${coarse ? '' : '（Esc）'}</button>
     </div>
     <button class="walk-near" hidden></button>
     <div class="walk-joy" ${coarse ? '' : 'hidden'}><div class="walk-knob"></div></div>`;
   hud.hidden = true;
   mapEl.append(hud);
+  const sightBtn = hud.querySelector('.walk-sight');
   const nearBtn = hud.querySelector('.walk-near'), trailBtn = hud.querySelector('.walk-trail'), tip = hud.querySelector('.walk-tip');
   const marker = new THREE.Mesh(new THREE.RingGeometry(0.35, 0.5, 28), new THREE.MeshBasicMaterial({ color: '#ff8a2a', transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide }));
   marker.rotation.x = -Math.PI / 2;
@@ -702,6 +709,7 @@ export function createWalk(ctx) {
     hud.hidden = false;
     mapEl.classList.add('walking');
     state.active = true;
+    showMap();
     last = performance.now();
     lastUser = last;
   }
@@ -724,10 +732,23 @@ export function createWalk(ctx) {
     ctx.flyTo(pos.clone(), 170, 0.95, yaw);
   }
   function pick(o, ks) { return Object.fromEntries(ks.map((k) => [k, o[k]])); }
+  // 視野：近（霧濃、有空氣感）／中／遠（看得到遠山與海）
+  const SIGHT = { 近: [120, 700], 中: [220, 1500], 遠: [900, 5000] };
+  let sight = SIGHT[localStorage.getItem('campus3d.sight')] ? localStorage.getItem('campus3d.sight') : '中';
+  sightBtn.addEventListener('click', () => {
+    const ks = Object.keys(SIGHT);
+    sight = ks[(ks.indexOf(sight) + 1) % ks.length];
+    try { localStorage.setItem('campus3d.sight', sight); } catch {}
+    applyFog();
+  });
   function applyFog() {
     // 走路時霧拉近：遠處粗略的部分淡掉，也比較有空氣感
-    scene.fog.near = 220; scene.fog.far = 1500;
+    const [n, f] = SIGHT[sight];
+    scene.fog.near = n; scene.fog.far = f;
+    sightBtn.textContent = `視野：${sight}`;
   }
+  // 窄螢幕：選地標時清單會把頁面往下捲，散步時把地圖捲回畫面頂端（工具列才看得到）
+  function showMap() { requestAnimationFrame(() => { if (mapEl.getBoundingClientRect().top < 0) mapEl.scrollIntoView({ block: 'start' }); }); }
   function teleport(p) {
     // 站在地標前方一段距離、面向地標；建物要退遠一點才看得到全貌，優先站在路上
     const b = p.osm ? buildings.find((x) => x.id === p.osm) : null;
@@ -738,6 +759,7 @@ export function createWalk(ctx) {
       heading = yaw + Math.PI; hero.rotation.y = heading;
       path = null; vel.set(0, 0); treeAt = null; grassAt = null;
       intro = { t0: performance.now(), pos: camera.position.clone(), tgt: controls.target.clone() };
+      showMap();
       return;
     }
     const R = b ? Math.max(...b.poly.map(([x, z]) => Math.hypot(x - p.x, z - p.z))) : 0;
@@ -759,6 +781,7 @@ export function createWalk(ctx) {
     heading = yaw + Math.PI; hero.rotation.y = heading;
     path = null; vel.set(0, 0); treeAt = null; grassAt = null;
     intro = { t0: performance.now(), pos: camera.position.clone(), tgt: controls.target.clone() };
+    showMap();
   }
   function goTo(x, z) {
     const dest = nearestFree(x, z, 12);

@@ -3,6 +3,7 @@
 //   cobble 小塊石（生命園區步道）：較淺、較小的灰石
 //   slab   長方形石板交錯鋪（法喜步道）：灰色長板、兩側路緣石、中間一道草縫
 //   wood   木棧（木棧步道）：紅褐色木板橫鋪
+//   needle 淺灰大石板、縫裡積落羽松針（海印步道）
 // 貼圖寬度＝步道全寬，長度方向每張貼圖＝一個步道寬，可無縫重複。
 import * as THREE from 'three';
 
@@ -79,6 +80,7 @@ export function pavingTexture(kind, renderer) {
   const S = 256, cv = document.createElement('canvas');
   cv.width = cv.height = S;
   const img = kind === 'slab' ? slabs(S) : kind === 'wood' ? wood(S)
+    : kind === 'needle' ? voronoiStones(S, 3, { stone: [178, 176, 168], vary: 0.16, joint: [128, 84, 52], jointW: 5, seed: 31 })
     : kind === 'cobble' ? voronoiStones(S, 7, { stone: [150, 150, 146], vary: 0.3, joint: [104, 112, 86], jointW: 3.2, seed: 21 })
     : voronoiStones(S, 4, { stone: [108, 112, 113], vary: 0.28, joint: [84, 100, 62], jointW: 4.5, seed: 13 });
   cv.getContext('2d').putImageData(img, 0, 0);

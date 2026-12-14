@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { MapControls } from 'three/addons/controls/MapControls.js';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+import { DecalGeometry } from 'three/addons/geometries/DecalGeometry.js';
 
 const GROUP_COLORS = { '文理學院': '#c0592b', '校園景點': '#4f7d3f', '法鼓山園區': '#7a6a2f', '校門': '#3f6f8f' };
 const WALL = new THREE.Color('#e4ddcf');
@@ -557,7 +558,50 @@ function makeBoulder(x) {
   const m = shadowed(new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color: x.color, flatShading: true })));
   m.position.set(x.x, x.y + 0.35 * x.h / 1.6 - 0.1, x.z);
   m.rotation.y = x.ang || 0.6;
-  return m;
+  if (!x.carve) return m;
+  // 刻字（例：海印三昧石兩面）：用貼花投影到石面上
+  const g = new THREE.Group();
+  g.add(m);
+  m.updateMatrixWorld(true);
+  const helper = new THREE.Object3D();
+  for (const c of x.carve) {
+    const sgn = c.face === 'back' ? -1 : 1, a = m.rotation.y;
+    const n = new THREE.Vector3(Math.sin(a) * sgn, 0, Math.cos(a) * sgn);
+    const at = m.position.clone().addScaledVector(n, x.d * 0.35);
+    at.y += (c.y ?? 0.25) * x.h / 1.6;
+    helper.position.copy(at);
+    helper.lookAt(at.clone().add(n));
+    const dg = new DecalGeometry(m, at, helper.rotation, new THREE.Vector3(c.w, c.h, x.d * 0.8));
+    const decal = new THREE.Mesh(dg, new THREE.MeshLambertMaterial({ map: carveTexture(c), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 }));
+    g.add(decal);
+  }
+  return g;
+}
+
+/** 石刻字貼圖：直書（由右至左）或橫書（由右至左）；青綠填色如實物 */
+function carveTexture(c) {
+  const cv = document.createElement('canvas'), W = 1024, H = Math.round((W * c.h) / c.w);
+  cv.width = W; cv.height = H;
+  const ctx2 = cv.getContext('2d');
+  const font = (px) => `${px}px "Kaiti TC", "STKaiti", "BiauKai", "DFKai-SB", "KaiTi", serif`;
+  ctx2.fillStyle = c.color || '#3a9444';
+  ctx2.textAlign = 'center'; ctx2.textBaseline = 'middle';
+  if (c.vertical) {
+    const cols = c.lines.length, colW = W / (cols + 0.6), px = Math.min(colW * 0.82, (H * 0.92) / Math.max(...c.lines.map((l) => l.length)));
+    ctx2.font = font(px);
+    c.lines.forEach((line, i) => {
+      const cx = W - colW * (i + 0.8);
+      [...line].forEach((ch, j) => ctx2.fillText(ch, cx, H * 0.06 + px * (j + 0.5)));
+    });
+  } else {
+    const t = [...c.lines[0]], px = Math.min(H * 0.8, (W * 0.92) / t.length);
+    ctx2.font = font(px);
+    t.forEach((ch, i) => ctx2.fillText(ch, W - (W - px * t.length) / 2 - px * (i + 0.5), H / 2));
+  }
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  return tex;
 }
 
 /** 大願橋：沿路徑的弧形橋面，兩端窄中間寬、中間拱起，兩側為實牆（箱梁）。 */
@@ -893,7 +937,7 @@ const roadEdge = flatMesh((data.roads || []).filter((r) => r.w >= 4).flatMap((r)
 // 步道：石板色窄帶，各畫風都顯示（道路在寫實風會隱藏，步道不隱藏）
 // 步道：依實拍照片的鋪面貼圖（src/paving.js）；各畫風都顯示（道路在寫實風會隱藏，步道不隱藏）
 const { pavingTexture } = await import(`./paving.js${V ? `?v=${V}` : ''}`);
-const TRAIL_KIND = { 'faxi-trail': 'slab', 'wooden-trail': 'wood', 'life-trail': 'cobble' };
+const TRAIL_KIND = { 'faxi-trail': 'slab', 'wooden-trail': 'wood', 'life-trail': 'cobble', 'haiyin-walk': 'needle' };
 function ribbonUV(pts, w, lift) {
   const dense = [];
   for (let i = 0; i < pts.length - 1; i++) {
