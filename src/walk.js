@@ -1,0 +1,942 @@
+// ---------- 散步模式 ----------
+// 第三人稱：鏡頭跟在人物後面。電腦用 WASD／方向鍵走、Shift 跑；手機用左下搖桿；點地面會自己找路走過去。
+// 碰撞用 1 公尺格網：建物、水體、溪流、樹幹、特殊造型（塔、鐘亭柱、大石、雀榕、隧道土丘）不能穿過；
+// 大願橋橋面與圓通海印隧道內另有高度。進入時只在人物附近換上細緻的樹、收緊陰影範圍、地面加細紋。
+import * as THREE from 'three';
+import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+
+const CELL = 1;
+const WALK = 1.6, RUN = 4.5;            // 公尺／秒（接近真人步速；遠的地方直接點地標過去）
+const FREE = 0, WATER = 1, OBST = 2, DECK = 3, TUNNEL = 4, BLD = 10;
+const NEAR_R = 80, NEAR_MAX = 380;      // 換成細緻樹的半徑與上限
+const LABEL_RANGE = 260;
+
+export function createWalk(ctx) {
+  const { scene, camera, controls, canvas, G, groundY, data, buildings, places, openModal, modal, sun } = ctx;
+  const X0 = G.x0, Z0 = G.z0, NX = Math.floor(((G.nx - 1) * G.step) / CELL), NZ = Math.floor(((G.nz - 1) * G.step) / CELL);
+  const grid = new Uint8Array(NX * NZ);
+  const paved = new Uint8Array(NX * NZ);   // 道路、步道（不長草）
+  const tops = [];
+  const cx = (x) => Math.floor((x - X0) / CELL), cz = (z) => Math.floor((z - Z0) / CELL);
+  const idx = (x, z) => { const c = cx(x), r = cz(z); return c < 0 || r < 0 || c >= NX || r >= NZ ? -1 : c + r * NX; };
+  const center = (k) => [X0 + (k % NX + 0.5) * CELL, Z0 + (Math.floor(k / NX) + 0.5) * CELL];
+
+  // ---------- 格網 ----------
+  function fillPoly(poly, code, onlyIf = null) {
+    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    for (const [x, z] of poly) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
+    for (let r = Math.max(0, cz(z0)); r <= Math.min(NZ - 1, cz(z1)); r++) {
+      const z = Z0 + (r + 0.5) * CELL;
+      for (let c = Math.max(0, cx(x0)); c <= Math.min(NX - 1, cx(x1)); c++) {
+        const x = X0 + (c + 0.5) * CELL;
+        let inside = false;
+        for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+          const [xi, zi] = poly[i], [xj, zj] = poly[j];
+          if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) inside = !inside;
+        }
+        const k = c + r * NX;
+        if (inside && (!onlyIf || onlyIf(grid[k]))) grid[k] = code;
+      }
+    }
+  }
+  function fillDisc(x, z, rad, code, onlyIf = null) {
+    for (let r = cz(z - rad); r <= cz(z + rad); r++) for (let c = cx(x - rad); c <= cx(x + rad); c++) {
+      if (c < 0 || r < 0 || c >= NX || r >= NZ) continue;
+      const px = X0 + (c + 0.5) * CELL, pz = Z0 + (r + 0.5) * CELL;
+      const k = c + r * NX;
+      if (Math.hypot(px - x, pz - z) <= rad + 0.35 && (!onlyIf || onlyIf(grid[k]))) grid[k] = code;
+    }
+  }
+  function fillRibbon(pts, w, code, onlyIf = null) {
+    for (let i = 0; i < pts.length - 1; i++) {
+      const [x1, z1] = pts[i], [x2, z2] = pts[i + 1], L = Math.hypot(x2 - x1, z2 - z1), n = Math.max(1, Math.ceil(L / 0.7));
+      for (let s = 0; s <= n; s++) fillDisc(x1 + ((x2 - x1) * s) / n, z1 + ((z2 - z1) * s) / n, w / 2, code, onlyIf);
+    }
+  }
+  // 四角點 u（沿 a→b）、v（橫向）在矩形內就填
+  function fillRect(a, b, vHalf, code, uFrom = 0, uTo = null, onlyIf = null) {
+    const dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz), ux = dx / L, uz = dz / L, vx = -uz, vz = ux;
+    const u1 = uTo ?? L;
+    const corner = (u, v) => [a[0] + ux * u + vx * v, a[1] + uz * u + vz * v];
+    const poly = [corner(uFrom, -vHalf), corner(u1, -vHalf), corner(u1, vHalf), corner(uFrom, vHalf)];
+    fillPoly(poly, code, onlyIf);
+  }
+
+  // 大願橋：重算橋面中心線與寬度（同 app.js makeBridge）
+  const bridge = (data.extras || []).find((x) => x.type === 'bridge');
+  const deck = [];
+  if (bridge) {
+    const P = bridge.path, y0 = P[0][1] + 0.6, y1 = P[P.length - 1][1] + 0.6;
+    const curve = new THREE.CatmullRomCurve3(P.map(([px, , pz]) => new THREE.Vector3(px, 0, pz)));
+    for (let i = 0; i <= 80; i++) {
+      const t = i / 80, c = curve.getPointAt(t);
+      deck.push({ x: c.x, z: c.z, t, y: y0 + (y1 - y0) * t + bridge.arch * Math.sin(Math.PI * t), w: (bridge.wEnd + (bridge.wMid - bridge.wEnd) * Math.sin(Math.PI * t)) / 2 });
+    }
+  }
+  const tunnel = (data.extras || []).find((x) => x.type === 'tunnel');
+
+  function buildGrid() {
+    for (const st of data.streams || []) fillRibbon(st.pts, st.w + 0.4, WATER);
+    for (const poly of data.waters || []) fillPoly(poly, WATER);
+    // 道路、步道上的溪流是涵洞，清掉
+    for (const r of data.roads || []) fillRibbon(r.pts, r.w, FREE);
+    for (const t of (data.extras || []).filter((x) => x.type === 'trail')) fillRibbon(t.path.map(([x, , z]) => [x, z]), t.w, FREE);
+    const before = grid.slice();
+    grid.fill(1);
+    for (const r of data.roads || []) fillRibbon(r.pts, r.w + 1, 0);
+    for (const t of (data.extras || []).filter((x) => x.type === 'trail')) fillRibbon(t.path.map(([x, , z]) => [x, z]), t.w + 0.6, 0);
+    for (let i = 0; i < grid.length; i++) paved[i] = grid[i] === 0 ? 1 : 0;
+    grid.set(before);
+    buildings.forEach((b, i) => {
+      if (b.hidden) return;
+      tops[i] = Math.max(b.peak ?? b.top, b.top);
+      fillPoly(b.poly, BLD + i);
+      for (const r of b.blocks || []) {
+        const ca = Math.cos(r.ang), sa = Math.sin(r.ang), hw = r.w / 2, hd = r.d / 2;
+        const at = (u, v) => [r.cx + u * ca - v * sa, r.cz + u * sa + v * ca];
+        fillPoly([at(-hw, -hd), at(hw, -hd), at(hw, hd), at(-hw, hd)], BLD + i);
+      }
+    });
+    for (const x of data.extras || []) {
+      if (x.type === 'tower') fillDisc(x.x, x.z, x.r, OBST);
+      else if (x.type === 'boulder') fillDisc(x.x, x.z, Math.max(x.w, x.d) * 0.42, OBST);
+      else if (x.type === 'banyans') for (const [px, , pz, s] of x.pts) fillDisc(px, pz, 1.2 * s, OBST);
+      else if (x.type === 'pavilion') {
+        const th = -(x.ang || 0), c = Math.cos(th), s = Math.sin(th);
+        for (const sx of [-1, -1 / 3, 1 / 3, 1]) for (const sz of [-1, -1 / 3, 1 / 3, 1]) {
+          if (Math.abs(sx) !== 1 && Math.abs(sz) !== 1) continue;
+          const lx = sx * (x.w / 2 - 0.5), lz = sz * (x.d / 2 - 0.5);
+          fillDisc(x.x + lx * c + lz * s, x.z - lx * s + lz * c, 0.4, OBST);
+        }
+      }
+    }
+    if (tunnel) {
+      const [a, b] = tunnel.path, A = [a[0], a[2]], B = [b[0], b[2]];
+      fillRect(A, B, tunnel.W / 2, OBST);
+      fillRect(A, B, tunnel.r - 0.6, TUNNEL, -3, Math.hypot(B[0] - A[0], B[1] - A[1]) + 3);
+    }
+    if (deck.length) {
+      // 橋面；中段兩側是實牆（不能從橋上跳下去）
+      for (const d of deck) {
+        fillDisc(d.x, d.z, d.w - 0.2, DECK);
+      }
+      for (let i = 0; i < deck.length - 1; i++) {
+        const d = deck[i], e = deck[i + 1];
+        if (d.t < 0.12 || d.t > 0.88) continue;
+        const L = Math.hypot(e.x - d.x, e.z - d.z) || 1, nx = -(e.z - d.z) / L, nz = (e.x - d.x) / L;
+        for (const sgn of [-1, 1]) fillDisc(d.x + nx * sgn * (d.w + 0.6), d.z + nz * sgn * (d.w + 0.6), 0.5, OBST, (g) => g !== DECK);
+      }
+    }
+    // 樹幹（不壓在道路、步道上）
+    for (const t of data.trees || []) {
+      const k = idx(t[0], t[2]);
+      if (k >= 0 && grid[k] === FREE) grid[k] = OBST;
+    }
+  }
+
+  const walkable = (code) => code === FREE || code === DECK || code === TUNNEL;
+  function walkY(x, z) {
+    const k = idx(x, z), code = k >= 0 ? grid[k] : FREE;
+    if (code === DECK && deck.length) {
+      let best = null, bd = Infinity;
+      for (const d of deck) { const dd = (d.x - x) ** 2 + (d.z - z) ** 2; if (dd < bd) { bd = dd; best = d; } }
+      return Math.max(best.y + 0.1, groundY(x, z));
+    }
+    if (code === TUNNEL && tunnel) {
+      const [a, b] = tunnel.path, dx = b[0] - a[0], dz = b[2] - a[2], L2 = dx * dx + dz * dz;
+      const t = Math.min(1, Math.max(0, ((x - a[0]) * dx + (z - a[2]) * dz) / L2));
+      return a[1] + (b[1] - a[1]) * t + 0.3;
+    }
+    return groundY(x, z);
+  }
+  const special = (x, z) => { const k = idx(x, z); return k >= 0 && (grid[k] === DECK || grid[k] === TUNNEL); };
+  function canStand(x, z) {
+    const k = idx(x, z);
+    return k >= 0 && walkable(grid[k]);
+  }
+  // 人物半徑 0.3 公尺：中心與四邊都要能站
+  function canMove(x0, z0, x1, z1) {
+    for (const [ox, oz] of [[0, 0], [0.3, 0], [-0.3, 0], [0, 0.3], [0, -0.3]]) if (!canStand(x1 + ox, z1 + oz)) return false;
+    if (special(x0, z0) || special(x1, z1)) return true;
+    const d = Math.hypot(x1 - x0, z1 - z0);
+    return d < 1e-6 || Math.abs(groundY(x1, z1) - groundY(x0, z0)) / d < 1.15;   // 太陡（約 49°）的坡上不去
+  }
+  function lineFree(x0, z0, x1, z1) {
+    const L = Math.hypot(x1 - x0, z1 - z0), n = Math.ceil(L / 0.5);
+    let px = x0, pz = z0;
+    for (let i = 1; i <= n; i++) {
+      const x = x0 + ((x1 - x0) * i) / n, z = z0 + ((z1 - z0) * i) / n;
+      if (!canMove(px, pz, x, z)) return false;
+      px = x; pz = z;
+    }
+    return true;
+  }
+  function nearestFree(x, z, maxR = 40) {
+    if (canMove(x, z, x, z)) return [x, z];
+    for (let r = 1; r <= maxR; r += 1) {
+      for (let a = 0; a < 24; a++) {
+        const px = x + Math.cos((a / 24) * Math.PI * 2) * r, pz = z + Math.sin((a / 24) * Math.PI * 2) * r;
+        if (canMove(px, pz, px, pz)) return [px, pz];
+      }
+    }
+    return null;
+  }
+
+  // ---------- 找路（A*，8 方向，展開上限 30 萬格） ----------
+  function findPath(sx, sz, gx, gz) {
+    const start = idx(sx, sz), goal = idx(gx, gz);
+    if (start < 0 || goal < 0) return null;
+    const gc = goal % NX, gr = Math.floor(goal / NX);
+    const h = (k) => { const dx = Math.abs(k % NX - gc), dz = Math.abs(Math.floor(k / NX) - gr); return Math.max(dx, dz) + 0.414 * Math.min(dx, dz); };
+    const gS = new Map([[start, 0]]), from = new Map(), closed = new Set();
+    const heap = [[h(start), start]];
+    const push = (it) => { heap.push(it); let i = heap.length - 1; while (i > 0) { const p = (i - 1) >> 1; if (heap[p][0] <= heap[i][0]) break; [heap[p], heap[i]] = [heap[i], heap[p]]; i = p; } };
+    const pop = () => {
+      const top = heap[0], last = heap.pop();
+      if (heap.length) { heap[0] = last; let i = 0; for (;;) { const l = 2 * i + 1, r = l + 1; let m = i; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === i) break; [heap[m], heap[i]] = [heap[i], heap[m]]; i = m; } }
+      return top;
+    };
+    let best = start, bestH = h(start), n = 0;
+    const N8 = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, 1.414], [1, -1, 1.414], [-1, 1, 1.414], [-1, -1, 1.414]];
+    while (heap.length && n++ < 300000) {
+      const [, k] = pop();
+      if (closed.has(k)) continue;
+      closed.add(k);
+      if (k === goal) { best = k; break; }
+      const hk = h(k);
+      if (hk < bestH) { bestH = hk; best = k; }
+      const c = k % NX, r = Math.floor(k / NX), [x, z] = center(k);
+      for (const [dc, dr, cost] of N8) {
+        const nc = c + dc, nr = r + dr;
+        if (nc < 0 || nr < 0 || nc >= NX || nr >= NZ) continue;
+        const nk = nc + nr * NX;
+        if (closed.has(nk) || !walkable(grid[nk])) continue;
+        const [nx2, nz2] = center(nk);
+        if (!canMove(x, z, nx2, nz2)) continue;
+        const g = gS.get(k) + cost;
+        if (g < (gS.get(nk) ?? Infinity)) { gS.set(nk, g); from.set(nk, k); push([g + h(nk), nk]); }
+      }
+    }
+    const cells = [];
+    for (let k = best; k !== undefined && k !== start; k = from.get(k)) cells.push(k);
+    cells.reverse();
+    if (!cells.length) return null;
+    const pts = cells.map(center);
+    if (best === goal) pts[pts.length - 1] = [gx, gz];
+    // 拉直：能直線走到的點就跳過中間點
+    const out = [];
+    let px = sx, pz = sz, i = 0;
+    while (i < pts.length) {
+      let j = Math.min(pts.length - 1, i + 60);
+      while (j > i && !lineFree(px, pz, pts[j][0], pts[j][1])) j--;
+      out.push(pts[j]);
+      [px, pz] = pts[j];
+      i = j + 1;
+    }
+    return out;
+  }
+
+  // ---------- 人物 ----------
+  // 人偶：校長（西裝、白襯衫、藍色斜紋領帶）；臉是校長照片轉成的卡通貼圖，貼在頭部正面
+  const lam = (c) => new THREE.MeshLambertMaterial({ color: c });
+  const skin = lam('#eba67c'), hair = lam('#1f1d1c'), suit = lam('#3a3e46'), pants = lam('#33363d'), shoe = lam('#1c1a19'), white = lam('#f2f1ee');
+  const tie = (() => {   // 藍底白色斜紋領帶
+    const cv = document.createElement('canvas'); cv.width = cv.height = 64;
+    const g = cv.getContext('2d');
+    g.fillStyle = '#2b4a86'; g.fillRect(0, 0, 64, 64);
+    g.strokeStyle = '#c9d3e6'; g.lineWidth = 4;
+    for (let k = -64; k < 128; k += 16) { g.beginPath(); g.moveTo(k, 64); g.lineTo(k + 64, 0); g.stroke(); }
+    const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(1, 4);
+    return new THREE.MeshLambertMaterial({ map: t });
+  })();
+  const hero = new THREE.Group();
+  const part = (geo, mat, x, y, z, parent = hero) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; parent.add(m); return m; };
+  const limb = (x, y, len, r, mat, footMat) => {
+    const pivot = new THREE.Group();
+    pivot.position.set(x, y, 0);
+    part(new THREE.CapsuleGeometry(r, len - 2 * r, 4, 8), mat, 0, -len / 2, 0, pivot);
+    if (footMat) part(new THREE.BoxGeometry(0.11, 0.07, 0.26), footMat, 0, -len + 0.01, 0.05, pivot);
+    hero.add(pivot);
+    return pivot;
+  };
+  const legL = limb(-0.1, 0.86, 0.84, 0.078, pants, shoe), legR = limb(0.1, 0.86, 0.84, 0.078, pants, shoe);
+  part(new THREE.CapsuleGeometry(0.18, 0.36, 4, 12), suit, 0, 1.16, 0).scale.set(1, 1, 0.74);
+  part(new THREE.BoxGeometry(0.1, 0.2, 0.02), white, 0, 1.36, 0.125).rotation.x = -0.12;     // 襯衫領口
+  part(new THREE.BoxGeometry(0.045, 0.26, 0.02), tie, 0, 1.25, 0.14).rotation.x = -0.08;        // 領帶
+  part(new THREE.BoxGeometry(0.06, 0.04, 0.025), tie, 0, 1.39, 0.137);                           // 領結
+  const armL = limb(-0.26, 1.43, 0.62, 0.06, suit), armR = limb(0.26, 1.43, 0.62, 0.06, suit);
+  for (const a of [armL, armR]) { part(new THREE.CylinderGeometry(0.05, 0.05, 0.03, 8), white, 0, -0.6, 0, a); part(new THREE.SphereGeometry(0.05, 8, 6), skin, 0, -0.65, 0, a); }
+  part(new THREE.CylinderGeometry(0.05, 0.06, 0.08, 8), skin, 0, 1.52, 0);
+  const HR = 0.14, FACE_L = Math.PI * 0.62;
+  const headG = new THREE.Group();
+  headG.position.set(0, 1.675, 0.01);
+  headG.scale.set(1, 1.12, 1);
+  hero.add(headG);
+  part(new THREE.SphereGeometry(HR, 20, 14), skin, 0, 0, 0, headG);
+  for (const s of [-1, 1]) part(new THREE.SphereGeometry(0.028, 8, 6), skin, s * HR * 0.98, -0.01, 0, headG).scale.set(0.5, 1, 0.8);   // 耳朵
+  part(new THREE.SphereGeometry(HR * 1.05, 24, 10, 0, Math.PI * 2, 0, Math.PI * 0.3), hair, 0, 0.004, -0.004, headG);                  // 頭頂
+  part(new THREE.SphereGeometry(HR * 1.04, 20, 12, Math.PI / 2 + FACE_L / 2 + 0.25, Math.PI * 2 - FACE_L - 0.5, 0, Math.PI * 0.6), hair, 0, 0, -0.004, headG);   // 後腦
+  const faceMat = new THREE.MeshLambertMaterial({ color: '#ffffff', transparent: true });
+  const face = part(new THREE.SphereGeometry(HR * 1.012, 32, 24, Math.PI / 2 - FACE_L / 2, FACE_L, Math.PI * 0.18, Math.PI * 0.64), faceMat, 0, 0, 0, headG);
+  face.visible = false;
+  new THREE.TextureLoader().load(ctx.withV('data/avatar_face.png'), (t) => { t.colorSpace = THREE.SRGBColorSpace; faceMat.map = t; faceMat.needsUpdate = true; face.visible = true; });
+  hero.visible = false;
+  scene.add(hero);
+
+  // ---------- 細緻的樹（只放在人物附近） ----------
+  function shadeGeo(g, lo, hi, trunk, jitter) {
+    g = g.index ? g.toNonIndexed() : g;
+    const p = g.attributes.position, c = new Float32Array(p.count * 3);
+    let y0 = Infinity, y1 = -Infinity;
+    for (let i = 0; i < p.count; i++) { y0 = Math.min(y0, p.getY(i)); y1 = Math.max(y1, p.getY(i)); }
+    for (let i = 0; i < p.count; i += 3) {
+      const j = jitter ? (Math.sin(i * 12.9898) * 43758.5453 % 1) * jitter : 0;
+      for (let q = i; q < i + 3; q++) {
+        const t = (p.getY(q) - y0) / (y1 - y0 || 1), v = lo + (hi - lo) * t + j;
+        if (trunk) c.set([0.42, 0.33, 0.27], q * 3); else c.set([v, v, v], q * 3);
+      }
+    }
+    g.setAttribute('color', new THREE.BufferAttribute(c, 3));
+    g.deleteAttribute('uv');
+    g.computeVertexNormals();
+    return g;
+  }
+  function leafBlob(r, x, y, z, seed) {
+    let g = new THREE.IcosahedronGeometry(r, 1);
+    g.deleteAttribute('normal'); g.deleteAttribute('uv');
+    g = mergeVertices(g);
+    const p = g.attributes.position, v = new THREE.Vector3();
+    for (let i = 0; i < p.count; i++) {
+      v.fromBufferAttribute(p, i);
+      const n = 1 + 0.2 * Math.sin(v.x * 9.1 + seed) * Math.cos(v.z * 7.3 - seed) + 0.1 * Math.sin(v.y * 13.7 + seed * 2);
+      v.multiplyScalar(n);
+      p.setXYZ(i, v.x + x, v.y * 0.92 + y, v.z + z);
+    }
+    return g.toNonIndexed();
+  }
+  function trunkGeo() {
+    const parts = [new THREE.CylinderGeometry(0.06, 0.1, 1.5, 6).translate(0, -1.15, 0)];
+    for (const [a, tilt] of [[0.3, 0.7], [2.4, 0.6], [4.4, 0.65]]) {
+      const b = new THREE.CylinderGeometry(0.025, 0.045, 0.7, 5).translate(0, 0.35, 0);
+      b.rotateZ(tilt); b.rotateY(a); b.translate(0, -0.55, 0);
+      parts.push(b);
+    }
+    return shadeGeo(mergeGeometries(parts.map((g) => g.toNonIndexed())), 0, 0, true);
+  }
+  // 樹冠＝內層實心團塊（擋住透光）＋外層一片片葉叢貼圖（alphaTest 挖空），近看才像枝葉
+  const leafTex = (() => {
+    const S = 256, cv = document.createElement('canvas');
+    cv.width = cv.height = S;
+    const g = cv.getContext('2d');
+    let seed = 7;
+    const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+    for (let i = 0; i < 420; i++) {
+      const a = rnd() * Math.PI * 2, rr = Math.sqrt(rnd()) * S * 0.46;
+      const x = S / 2 + Math.cos(a) * rr, y = S / 2 + Math.sin(a) * rr, v = 150 + rnd() * 105;
+      g.save(); g.translate(x, y); g.rotate(rnd() * Math.PI);
+      g.fillStyle = `rgb(${v * 0.92 | 0},${v | 0},${v * 0.85 | 0})`;
+      g.beginPath(); g.ellipse(0, 0, 9 + rnd() * 7, 4 + rnd() * 3, 0, 0, Math.PI * 2); g.fill();
+      g.strokeStyle = 'rgba(40,50,30,.35)'; g.lineWidth = 1; g.stroke();
+      g.restore();
+    }
+    const t = new THREE.CanvasTexture(cv);
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = ctx.renderer.capabilities.getMaxAnisotropy();
+    return t;
+  })();
+  const leafMat = new THREE.MeshLambertMaterial({ map: leafTex, alphaTest: 0.5, side: THREE.DoubleSide, vertexColors: true });
+  const coreMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+  function withUV(g) {
+    g = g.index ? g.toNonIndexed() : g;
+    if (!g.attributes.uv) g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 2).fill(0.5), 2));
+    return g;
+  }
+  function cardsGeo(cards, lo, hi) {
+    // cards: [cx, cy, cz, size, ax, ay, az(面的法線方向), nx, ny, nz(打光用法線)]
+    const pos = [], nrm = [], uv = [], col = [];
+    const n = new THREE.Vector3(), u = new THREE.Vector3(), v = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+    let ymin = Infinity, ymax = -Infinity;
+    for (const c of cards) { ymin = Math.min(ymin, c[1]); ymax = Math.max(ymax, c[1]); }
+    for (const [x, y, z, sz, ax, ay, az, lx, ly, lz] of cards) {
+      n.set(ax, ay, az).normalize();
+      u.crossVectors(Math.abs(n.y) > 0.9 ? new THREE.Vector3(1, 0, 0) : up, n).normalize().multiplyScalar(sz / 2);
+      v.crossVectors(n, u).normalize().multiplyScalar(sz / 2);
+      const P = [[-1, -1, 0, 0], [1, -1, 1, 0], [1, 1, 1, 1], [-1, -1, 0, 0], [1, 1, 1, 1], [-1, 1, 0, 1]];
+      const t = (y - ymin) / (ymax - ymin || 1), shade = lo + (hi - lo) * t;
+      const L = Math.hypot(lx, ly, lz) || 1;
+      for (const [a, b, s, q] of P) {
+        pos.push(x + u.x * a + v.x * b, y + u.y * a + v.y * b, z + u.z * a + v.z * b);
+        nrm.push(lx / L, ly / L, lz / L); uv.push(s, q); col.push(shade, shade, shade);
+      }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    return g;
+  }
+  function detailTree(kind) {
+    let seed = 11 + kind * 97;
+    const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+    let core;
+    const cards = [];
+    if (kind === 1) {
+      const spec = [[1.0, 1.1, -0.45], [0.86, 1.0, 0.0], [0.7, 0.95, 0.42], [0.52, 0.85, 0.85], [0.33, 0.8, 1.25]];
+      core = mergeGeometries(spec.map(([r, h, y]) => new THREE.ConeGeometry(r * 0.78, h, 9, 1, true).toNonIndexed().translate(0, y, 0)));
+      spec.forEach(([r, h, y]) => {
+        const m = Math.round(7 + r * 8);
+        for (let i = 0; i < m; i++) {
+          const a = (i / m) * Math.PI * 2 + rnd() * 0.4, rr = r * (0.55 + rnd() * 0.3);
+          const x = Math.cos(a) * rr, z = Math.sin(a) * rr, yy = y - h * 0.2 + rnd() * 0.15;
+          cards.push([x, yy, z, r * 0.75 + 0.15, Math.cos(a) * 0.6, 1, Math.sin(a) * 0.6, x, 0.6, z]);
+        }
+      });
+      cards.push([0, 1.65, 0, 0.45, 1, 0.2, 0, 0, 1, 0], [0, 1.65, 0, 0.45, 0, 0.2, 1, 0, 1, 0]);
+    } else {
+      const blobs = [[0.72, 0, 0.05, 0], [0.56, 0.48, -0.15, 0.22], [0.56, -0.46, -0.1, -0.26], [0.5, 0.1, 0.48, -0.1],
+        [0.46, -0.15, 0.2, 0.46], [0.42, 0.32, -0.3, -0.42], [0.42, -0.5, 0.25, 0.1], [0.4, 0.5, 0.28, -0.15]];
+      core = mergeGeometries(blobs.map(([r, x, y, z], i) => leafBlob(r * 0.8, x, y, z, i * 1.7)));
+      for (const [r, bx, by, bz] of blobs) {
+        const m = Math.round(10 + r * 14);
+        for (let i = 0; i < m; i++) {
+          const th = rnd() * Math.PI * 2, ph = Math.acos(1 - 2 * rnd() * 0.85);   // 偏上半球
+          const dx = Math.sin(ph) * Math.cos(th), dy = Math.cos(ph), dz = Math.sin(ph) * Math.sin(th);
+          const x = bx + dx * r * 0.78, y = by + dy * r * 0.78, z = bz + dz * r * 0.78;
+          cards.push([x, y, z, r * 0.95, dx + (rnd() - 0.5) * 1.4, dy + (rnd() - 0.5) * 1.4, dz + (rnd() - 0.5) * 1.4, x, y + 0.35, z]);
+        }
+      }
+    }
+    core = withUV(shadeGeo(core, 0.42, 0.85, false, 0.06));
+    const trunk = withUV(trunkGeo());
+    const leaves = cardsGeo(cards, 0.62, 1.18);
+    const solid = mergeGeometries([core, trunk]);
+    return mergeGeometries([solid, leaves], true);   // group 0＝實心＋樹幹，group 1＝葉叢
+  }
+  const DETAIL = [detailTree(0), detailTree(1)];
+  const nearSets = [];
+  function snapshotTrees() {
+    nearSets.length = 0;
+    for (const set of ctx.treeSets) {
+      if (set.key.endsWith('L')) continue;
+      let near = set.near;
+      if (!near) {
+        near = new THREE.InstancedMesh(DETAIL[set.kind], [coreMat, leafMat], NEAR_MAX);
+        near.castShadow = near.receiveShadow = true;
+        near.frustumCulled = false;
+        set.near = near;
+        scene.add(near);
+      }
+      near.count = 0;
+      nearSets.push({ set, near, orig: set.mesh.instanceMatrix.array.slice(), zeroed: [] });
+    }
+  }
+  const ZERO = new THREE.Matrix4().makeScale(0, 0, 0), tmpM = new THREE.Matrix4(), tmpC = new THREE.Color();
+  let treeAt = null;
+  function updateNearTrees(force = false) {
+    if (!force && treeAt && Math.hypot(pos.x - treeAt[0], pos.z - treeAt[1]) < 6) return;
+    treeAt = [pos.x, pos.z];
+    for (const ns of nearSets) {
+      const { set, near, orig } = ns;
+      for (const i of ns.zeroed) { tmpM.fromArray(orig, i * 16); set.mesh.setMatrixAt(i, tmpM); }
+      const cand = [];
+      set.list.forEach(([x, , z], i) => { const d = (x - pos.x) ** 2 + (z - pos.z) ** 2; if (d < NEAR_R * NEAR_R) cand.push([d, i]); });
+      cand.sort((a, b) => a[0] - b[0]);
+      ns.zeroed = cand.slice(0, NEAR_MAX).map(([, i]) => i);
+      ns.zeroed.forEach((i, n) => {
+        tmpM.fromArray(orig, i * 16);
+        near.setMatrixAt(n, tmpM);
+        set.mesh.getColorAt(i, tmpC);
+        near.setColorAt(n, tmpC);
+        set.mesh.setMatrixAt(i, ZERO);
+      });
+      near.count = ns.zeroed.length;
+      ns.hidden = new Set();
+      near.instanceMatrix.needsUpdate = true;
+      if (near.instanceColor) near.instanceColor.needsUpdate = true;
+      set.mesh.instanceMatrix.needsUpdate = true;
+    }
+  }
+  // 擋在鏡頭與人物之間、或鏡頭鑽進樹冠的近處樹，暫時藏起來
+  const segP = new THREE.Vector3(), cen = new THREE.Vector3();
+  function seeThrough() {
+    const A = camera.position, B = camTgt, AB = new THREE.Vector3().subVectors(B, A), L2 = AB.lengthSq() || 1;
+    for (const ns of nearSets) {
+      let dirty = false;
+      ns.zeroed.forEach((i, n) => {
+        const e = ns.orig, sx = Math.hypot(e[i * 16], e[i * 16 + 1], e[i * 16 + 2]), sy = Math.hypot(e[i * 16 + 4], e[i * 16 + 5], e[i * 16 + 6]);
+        cen.set(e[i * 16 + 12], e[i * 16 + 13] + sy * 0.3, e[i * 16 + 14]);
+        const t = THREE.MathUtils.clamp(segP.subVectors(cen, A).dot(AB) / L2, 0, 1);
+        segP.copy(A).addScaledVector(AB, t);
+        const hide = segP.distanceTo(cen) < sx * 1.0 + 0.4;
+        if (hide !== !!ns.hidden?.has(n)) {
+          ns.hidden ??= new Set();
+          if (hide) { ns.hidden.add(n); ns.near.setMatrixAt(n, ZERO); }
+          else { ns.hidden.delete(n); tmpM.fromArray(e, i * 16); ns.near.setMatrixAt(n, tmpM); }
+          dirty = true;
+        }
+      });
+      if (dirty) ns.near.instanceMatrix.needsUpdate = true;
+    }
+  }
+  function restoreTrees() {
+    for (const ns of nearSets) {
+      for (const i of ns.zeroed) { tmpM.fromArray(ns.orig, i * 16); ns.set.mesh.setMatrixAt(i, tmpM); }
+      ns.zeroed = [];
+      ns.near.count = 0;
+      ns.set.mesh.instanceMatrix.needsUpdate = true;
+    }
+    treeAt = null;
+  }
+
+  // ---------- 地面細紋（近處才看得到；空拍圖放大後太糊） ----------
+  const detailTex = (() => {
+    const S = 256, cv = document.createElement('canvas');
+    cv.width = cv.height = S;
+    const g = cv.getContext('2d'), img = g.createImageData(S, S);
+    const rnd = (i, j, s) => { const v = Math.sin((i % S) * 127.1 + (j % S) * 311.7 + s * 74.7) * 43758.5453; return v - Math.floor(v); };
+    const vnoise = (x, y, cell, s) => {
+      const n = S / cell, i = Math.floor(x / cell), j = Math.floor(y / cell), fx = x / cell - i, fy = y / cell - j;
+      const a = rnd(i % n, j % n, s), b = rnd((i + 1) % n, j % n, s), c = rnd(i % n, (j + 1) % n, s), d = rnd((i + 1) % n, (j + 1) % n, s);
+      const ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy);
+      return a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy;
+    };
+    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+      const blot = 0.5 * vnoise(x, y, 64, 1) + 0.3 * vnoise(x, y, 16, 2) + 0.2 * vnoise(x, y, 4, 3);
+      const fine = 0.6 * rnd(x, y, 9) + 0.4 * rnd(x, Math.floor(y / 3), 5);   // 細碎、略帶直向的草紋
+      const o = (y * S + x) * 4;
+      img.data[o] = blot * 255; img.data[o + 1] = fine * 255; img.data[o + 2] = 128; img.data[o + 3] = 255;
+    }
+    g.putImageData(img, 0, 0);
+    const t = new THREE.CanvasTexture(cv);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.anisotropy = ctx.renderer.capabilities.getMaxAnisotropy();
+    return t;
+  })();
+  const uDetail = { value: 0 }, uDetailTex = { value: detailTex };
+  function addDetail(mat, strength) {
+    mat.onBeforeCompile = (sh) => {
+      sh.uniforms.uDetail = uDetail; sh.uniforms.uDetailTex = uDetailTex;
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWPos;')
+        .replace('#include <project_vertex>', '#include <project_vertex>\nvWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWPos;\nuniform float uDetail;\nuniform sampler2D uDetailTex;')
+        .replace('#include <map_fragment>', `#include <map_fragment>
+  {
+    float fd = (1.0 - smoothstep(25.0, 150.0, distance(vWPos, cameraPosition))) * uDetail;
+    float n1 = texture2D(uDetailTex, vWPos.xz / 3.1).r, n2 = texture2D(uDetailTex, vWPos.xz / 0.8).g;
+    diffuseColor.rgb *= mix(1.0, 1.0 + ${strength.toFixed(2)} * ((n1 * 0.55 + n2 * 0.45) - 0.5), fd);
+  }`);
+    };
+    mat.customProgramCacheKey = () => 'walkDetail' + strength;
+    mat.needsUpdate = true;
+  }
+  for (const m of ctx.terrainMats) addDetail(m, 0.75);
+  addDetail(ctx.trailMesh.material, 0.5);
+
+  // ---------- 草叢：只在人物附近、空拍圖上是綠色的空地才長 ----------
+  let orthoPx = null;
+  function orthoColor(x, z) {
+    const img = ctx.terrainMats[0].map?.image;
+    if (!img) return null;
+    if (!orthoPx) {
+      const W = 1024, H = Math.round((1024 * img.height) / img.width), cv = document.createElement('canvas');
+      cv.width = W; cv.height = H;
+      const g = cv.getContext('2d', { willReadFrequently: true });
+      g.drawImage(img, 0, 0, W, H);
+      orthoPx = { W, H, d: g.getImageData(0, 0, W, H).data };
+    }
+    const O = data.ortho, u = (x - O.x0) / (O.x1 - O.x0), v = (z - O.z0) / (O.z1 - O.z0);
+    if (u < 0 || v < 0 || u >= 1 || v >= 1) return null;
+    const o = ((v * orthoPx.H | 0) * orthoPx.W + (u * orthoPx.W | 0)) * 4;
+    return [orthoPx.d[o], orthoPx.d[o + 1], orthoPx.d[o + 2]];
+  }
+  const grassTex = (() => {
+    const S = 128, cv = document.createElement('canvas');
+    cv.width = cv.height = S;
+    const g = cv.getContext('2d');
+    let seed = 3;
+    const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+    for (let i = 0; i < 46; i++) {
+      const x = 10 + rnd() * (S - 20), h = S * (0.45 + rnd() * 0.5), lean = (rnd() - 0.5) * 30, w = 2 + rnd() * 3, v = 150 + rnd() * 100;
+      g.fillStyle = `rgb(${v * 0.9 | 0},${v | 0},${v * 0.75 | 0})`;
+      g.beginPath(); g.moveTo(x - w, S); g.quadraticCurveTo(x + lean * 0.3, S - h * 0.6, x + lean, S - h); g.quadraticCurveTo(x + lean * 0.3 + w, S - h * 0.6, x + w, S); g.fill();
+    }
+    const t = new THREE.CanvasTexture(cv);
+    t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  })();
+  const GRASS_MAX = 6000, GRASS_R = 38;
+  const grass = (() => {
+    const q = (rot) => new THREE.PlaneGeometry(0.8, 0.38).translate(0, 0.19, 0).rotateY(rot).toNonIndexed();
+    const g = mergeGeometries([q(0), q(Math.PI / 3), q((2 * Math.PI) / 3)]);
+    const n = g.attributes.normal;
+    for (let i = 0; i < n.count; i++) n.setXYZ(i, 0, 1, 0);   // 法線朝上，打光和地面一致
+    const m = new THREE.InstancedMesh(g, new THREE.MeshLambertMaterial({ map: grassTex, alphaTest: 0.5, side: THREE.DoubleSide }), GRASS_MAX);
+    m.count = 0; m.frustumCulled = false; m.receiveShadow = true;
+    scene.add(m);
+    return m;
+  })();
+  let grassAt = null;
+  function updateGrass(force = false) {
+    if (!force && grassAt && Math.hypot(pos.x - grassAt[0], pos.z - grassAt[1]) < 5) return;
+    if (!ctx.terrainMats[0].map?.image) return;
+    grassAt = [pos.x, pos.z];
+    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), c = new THREE.Color(), sc = new THREE.Vector3();
+    let n = 0;
+    const c0 = cx(pos.x - GRASS_R), c1 = cx(pos.x + GRASS_R), r0 = cz(pos.z - GRASS_R), r1 = cz(pos.z + GRASS_R);
+    for (let r = r0; r <= r1 && n < GRASS_MAX; r++) for (let cc = c0; cc <= c1 && n < GRASS_MAX; cc++) {
+      if (cc < 0 || r < 0 || cc >= NX || r >= NZ) continue;
+      const k = cc + r * NX;
+      if (grid[k] !== FREE || paved[k]) continue;
+      for (let j = 0; j < 1; j++) {
+        const h1 = Math.sin(k * 12.9898 + j * 78.233) * 43758.5453, h2 = Math.sin(k * 39.346 + j * 11.135) * 24634.6345;
+        const fx = h1 - Math.floor(h1), fz = h2 - Math.floor(h2);
+        const x = X0 + (cc + fx) * CELL, z = Z0 + (r + fz) * CELL;
+        if (Math.hypot(x - pos.x, z - pos.z) > GRASS_R) continue;
+        const col = orthoColor(x, z);
+        if (!col || col[1] < col[0] * 1.02 || col[1] < col[2] * 1.05 || col[1] > 200) continue;   // 不是綠色的地方（水泥、屋頂、裸土）不長
+        e.set(0, fx * 6.28, 0); q.setFromEuler(e);
+        const s = 0.7 + fz * 0.7;
+        m4.compose(new THREE.Vector3(x, groundY(x, z) - 0.03, z), q, sc.set(s, s * (0.8 + fx * 0.6), s));
+        grass.setMatrixAt(n, m4);
+        c.setRGB(col[0] / 255, col[1] / 255, col[2] / 255, THREE.SRGBColorSpace).multiplyScalar(1.45);
+        grass.setColorAt(n, c);
+        n++;
+      }
+    }
+    grass.count = n;
+    grass.instanceMatrix.needsUpdate = true;
+    if (grass.instanceColor) grass.instanceColor.needsUpdate = true;
+  }
+
+  // ---------- 介面 ----------
+  const mapEl = canvas.parentElement;
+  const hud = document.createElement('div');
+  hud.className = 'walk-hud';
+  const coarse = matchMedia('(pointer: coarse)').matches;
+  hud.innerHTML = `
+    <div class="walk-bar">
+      <span class="walk-tip">${coarse ? '左下搖桿走路・拖曳畫面轉視角・點地面走過去' : 'WASD／方向鍵走・Shift 跑・拖曳轉視角・點地面走過去'}</span>
+      <button class="walk-trail" hidden>沿步道走</button>
+      <button class="walk-exit">結束散步${coarse ? '' : '（Esc）'}</button>
+    </div>
+    <button class="walk-near" hidden></button>
+    <div class="walk-joy" ${coarse ? '' : 'hidden'}><div class="walk-knob"></div></div>`;
+  hud.hidden = true;
+  mapEl.append(hud);
+  const nearBtn = hud.querySelector('.walk-near'), trailBtn = hud.querySelector('.walk-trail'), tip = hud.querySelector('.walk-tip');
+  const marker = new THREE.Mesh(new THREE.RingGeometry(0.35, 0.5, 28), new THREE.MeshBasicMaterial({ color: '#ff8a2a', transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide }));
+  marker.rotation.x = -Math.PI / 2;
+  marker.visible = false;
+  scene.add(marker);
+
+  // ---------- 狀態 ----------
+  const pos = new THREE.Vector3(), vel = new THREE.Vector2();
+  let heading = 0, phase = 0, yaw = 0, pitch = 0.32, dist = 8, path = null, pathLabel = '';
+  let lastUser = 0, intro = null, nearPlace = null, last = 0;
+  const keys = new Set(), joy = { x: 0, y: 0, on: false };
+  const saved = {};
+  const state = { active: false, labelRange: LABEL_RANGE };
+  let gridBuilt = false;
+
+  function setHero(x, z) {
+    pos.set(x, walkY(x, z), z);
+    hero.position.copy(pos);
+  }
+  function enter({ x, z, yaw: y0 } = {}) {
+    if (state.active) return;
+    if (!gridBuilt) { buildGrid(); gridBuilt = true; }
+    const spot = nearestFree(x, z, 80) || nearestFree(-20, -300, 80);
+    setHero(spot[0], spot[1]);
+    yaw = y0 ?? 0; heading = yaw + Math.PI; pitch = 0.32; dist = 8; path = null; vel.set(0, 0);
+    hero.rotation.y = heading;
+    hero.visible = true;
+    Object.assign(saved, {
+      near: camera.near, fogNear: scene.fog.near, fogFar: scene.fog.far,
+      sunPos: sun.position.clone(), sunTgt: sun.target.position.clone(),
+      shadow: { ...pick(sun.shadow.camera, ['left', 'right', 'top', 'bottom', 'near', 'far']) }, bias: sun.shadow.bias, nb: sun.shadow.normalBias,
+    });
+    camera.near = 0.15; camera.updateProjectionMatrix();
+    applyFog();
+    Object.assign(sun.shadow.camera, { left: -70, right: 70, top: 70, bottom: -70, near: 100, far: 1300 });
+    sun.shadow.camera.updateProjectionMatrix();
+    sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.04;
+    controls.enabled = false;
+    uDetail.value = 1;
+    snapshotTrees();
+    updateNearTrees(true);
+    intro = { t0: performance.now(), pos: camera.position.clone(), tgt: controls.target.clone() };
+    hud.hidden = false;
+    mapEl.classList.add('walking');
+    state.active = true;
+    last = performance.now();
+    lastUser = last;
+  }
+  function exit() {
+    if (!state.active) return;
+    state.active = false;
+    hero.visible = false; marker.visible = false; hud.hidden = true;
+    mapEl.classList.remove('walking');
+    keys.clear(); joy.x = joy.y = 0;
+    restoreTrees();
+    grass.count = 0; grassAt = null;
+    uDetail.value = 0;
+    camera.near = saved.near; camera.updateProjectionMatrix();
+    scene.fog.near = saved.fogNear; scene.fog.far = saved.fogFar;
+    sun.position.copy(saved.sunPos); sun.target.position.copy(saved.sunTgt);
+    Object.assign(sun.shadow.camera, saved.shadow); sun.shadow.camera.updateProjectionMatrix();
+    sun.shadow.bias = saved.bias; sun.shadow.normalBias = saved.nb;
+    controls.enabled = true;
+    controls.target.copy(pos);
+    ctx.flyTo(pos.clone(), 170, 0.95, yaw);
+  }
+  function pick(o, ks) { return Object.fromEntries(ks.map((k) => [k, o[k]])); }
+  function applyFog() {
+    // 走路時霧拉近：遠處粗略的部分淡掉，也比較有空氣感
+    scene.fog.near = 220; scene.fog.far = 1500;
+  }
+  function teleport(p) {
+    // 站在地標前方一段距離、面向地標；建物要退遠一點才看得到全貌，優先站在路上
+    const b = p.osm ? buildings.find((x) => x.id === p.osm) : null;
+    const R = b ? Math.max(...b.poly.map(([x, z]) => Math.hypot(x - p.x, z - p.z))) : 0;
+    let best = null;
+    for (const ring of [R + 14, R + 22, R + 8, R + 32, 4]) {
+      for (let a = 0; a < 24; a++) {
+        const ang = yaw + (a % 2 ? 1 : -1) * Math.ceil(a / 2) * (Math.PI / 12);   // 先試目前視線方向
+        const x = p.x + Math.sin(ang) * ring, z = p.z + Math.cos(ang) * ring;
+        if (!canMove(x, z, x, z)) continue;
+        const k = idx(x, z), score = (paved[k] ? 2 : 0) - a * 0.02;
+        if (!best || score > best.score) best = { x, z, score };
+      }
+      if (best) break;
+    }
+    if (!best) { const s = nearestFree(p.x, p.z, 60); if (!s) return; best = { x: s[0], z: s[1] }; }
+    setHero(best.x, best.z);
+    yaw = Math.atan2(best.x - p.x, best.z - p.z);
+    pitch = b ? 0.22 : 0.32;
+    heading = yaw + Math.PI; hero.rotation.y = heading;
+    path = null; vel.set(0, 0); treeAt = null; grassAt = null;
+    intro = { t0: performance.now(), pos: camera.position.clone(), tgt: controls.target.clone() };
+  }
+  function goTo(x, z) {
+    const dest = nearestFree(x, z, 12);
+    if (!dest) return;
+    const p = findPath(pos.x, pos.z, dest[0], dest[1]);
+    if (!p) return;
+    path = p; pathLabel = '';
+    marker.position.set(dest[0], walkY(dest[0], dest[1]) + 0.08, dest[1]);
+    marker.visible = true;
+  }
+  // 沿最近的步道走到另一端（離終點近的那頭當起點）
+  const trails = (data.extras || []).filter((x) => x.type === 'trail').map((t) => t.path.map(([x, , z]) => [x, z]));
+  function nearestTrail() {
+    let best = null;
+    for (const t of trails) t.forEach(([x, z], i) => {
+      const d = Math.hypot(x - pos.x, z - pos.z);
+      if (d < 30 && (!best || d < best.d)) best = { t, i, d };
+    });
+    return best;
+  }
+  function walkTrail() {
+    const nt = nearestTrail();
+    if (!nt) return;
+    const { t, i } = nt;
+    const fwd = t.slice(i), back = t.slice(0, i + 1).reverse();
+    const len = (a) => a.reduce((s, p, k) => (k ? s + Math.hypot(p[0] - a[k - 1][0], p[1] - a[k - 1][1]) : 0), 0);
+    path = (len(fwd) >= len(back) ? fwd : back).map((p) => [...p]);
+    const toStart = findPath(pos.x, pos.z, path[0][0], path[0][1]);
+    if (toStart && Math.hypot(path[0][0] - pos.x, path[0][1] - pos.z) > 1.5) path = [...toStart, ...path];
+    pathLabel = 'trail';
+    const e = path[path.length - 1];
+    marker.position.set(e[0], walkY(e[0], e[1]) + 0.08, e[1]);
+    marker.visible = true;
+  }
+  trailBtn.addEventListener('click', walkTrail);
+  hud.querySelector('.walk-exit').addEventListener('click', exit);
+  nearBtn.addEventListener('click', () => nearPlace && openModal(nearPlace.id));
+
+  // ---------- 輸入 ----------
+  const MOVE = { KeyW: 'f', ArrowUp: 'f', KeyS: 'b', ArrowDown: 'b', KeyA: 'l', ArrowLeft: 'l', KeyD: 'r', ArrowRight: 'r' };
+  addEventListener('keydown', (e) => {
+    if (!state.active || !modal.hidden || e.target.closest?.('input, textarea')) return;
+    if (e.code === 'Escape') { exit(); e.stopImmediatePropagation(); return; }
+    if (e.code === 'Enter' && nearPlace) { openModal(nearPlace.id); e.preventDefault(); return; }
+    if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') keys.add('run');
+    else if (e.code === 'KeyQ') { yaw += 0.12; lastUser = performance.now(); }
+    else if (e.code === 'KeyE') { yaw -= 0.12; lastUser = performance.now(); }
+    else if (MOVE[e.code]) { keys.add(MOVE[e.code]); path = null; marker.visible = false; e.preventDefault(); }
+    e.stopImmediatePropagation();
+  }, true);
+  addEventListener('keyup', (e) => {
+    if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') keys.delete('run');
+    else if (MOVE[e.code]) keys.delete(MOVE[e.code]);
+  });
+  addEventListener('blur', () => keys.clear());
+
+  const pointers = new Map();
+  let downAt = null, pinch = null;
+  canvas.addEventListener('pointerdown', (e) => {
+    if (!state.active) return;
+    pointers.set(e.pointerId, [e.clientX, e.clientY]);
+    canvas.setPointerCapture?.(e.pointerId);
+    if (pointers.size === 1) downAt = [e.clientX, e.clientY, performance.now()];
+    if (pointers.size === 2) { const [a, b] = [...pointers.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), dist }; downAt = null; }
+  });
+  canvas.addEventListener('pointermove', (e) => {
+    if (!state.active || !pointers.has(e.pointerId)) return;
+    const prev = pointers.get(e.pointerId);
+    pointers.set(e.pointerId, [e.clientX, e.clientY]);
+    if (pointers.size === 2 && pinch) {
+      const [a, b] = [...pointers.values()];
+      dist = THREE.MathUtils.clamp(pinch.dist * pinch.d / Math.max(20, Math.hypot(a[0] - b[0], a[1] - b[1])), 2.5, 45);
+      return;
+    }
+    yaw -= (e.clientX - prev[0]) * 0.006;
+    pitch = THREE.MathUtils.clamp(pitch + (e.clientY - prev[1]) * 0.004, 0.02, 1.3);
+    lastUser = performance.now();
+  });
+  const up = (e) => {
+    if (!state.active || !pointers.has(e.pointerId)) return;
+    pointers.delete(e.pointerId);
+    if (pointers.size < 2) pinch = null;
+    if (downAt && Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) < 6 && performance.now() - downAt[2] < 600) {
+      const r = canvas.getBoundingClientRect();
+      const ray = new THREE.Raycaster();
+      ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), camera);
+      const hit = ray.intersectObjects(ctx.pickTargets(), false)[0];
+      if (hit) goTo(hit.point.x, hit.point.z);
+    }
+    downAt = null;
+  };
+  canvas.addEventListener('pointerup', up);
+  canvas.addEventListener('pointercancel', (e) => { pointers.delete(e.pointerId); pinch = null; downAt = null; });
+  canvas.addEventListener('wheel', (e) => {
+    if (!state.active) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    if (e.ctrlKey) dist = THREE.MathUtils.clamp(dist * Math.exp(e.deltaY * 0.01), 2.5, 45);   // 觸控板捏合
+    else if (e.deltaX !== 0 && Math.abs(e.deltaX) > Math.abs(e.deltaY)) { yaw -= e.deltaX * 0.004; lastUser = performance.now(); }
+    else dist = THREE.MathUtils.clamp(dist * Math.exp(e.deltaY * 0.0012), 2.5, 45);
+  }, { capture: true, passive: false });
+
+  const joyEl = hud.querySelector('.walk-joy'), knob = joyEl.querySelector('.walk-knob');
+  const joyMove = (e) => {
+    const r = joyEl.getBoundingClientRect(), R = r.width / 2;
+    let dx = e.clientX - (r.left + R), dy = e.clientY - (r.top + R);
+    const l = Math.hypot(dx, dy), m = R * 0.75;
+    if (l > m) { dx *= m / l; dy *= m / l; }
+    knob.style.transform = `translate(${dx}px, ${dy}px)`;
+    joy.x = dx / m; joy.y = dy / m;
+  };
+  joyEl.addEventListener('pointerdown', (e) => { joy.on = true; joyEl.setPointerCapture(e.pointerId); joyMove(e); path = null; marker.visible = false; e.preventDefault(); });
+  joyEl.addEventListener('pointermove', (e) => { if (joy.on) joyMove(e); });
+  const joyEnd = () => { joy.on = false; joy.x = joy.y = 0; knob.style.transform = ''; };
+  joyEl.addEventListener('pointerup', joyEnd);
+  joyEl.addEventListener('pointercancel', joyEnd);
+
+  // ---------- 每格更新 ----------
+  const SUN_DIR = new THREE.Vector3(-600, 900, 500).normalize();
+  const camTgt = new THREE.Vector3(), camWant = new THREE.Vector3();
+  function update(now) {
+    const dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    // 想走的方向
+    let ix = 0, iz = 0, run = keys.has('run');
+    const f = (keys.has('f') ? 1 : 0) - (keys.has('b') ? 1 : 0) - joy.y, s = (keys.has('r') ? 1 : 0) - (keys.has('l') ? 1 : 0) + joy.x;
+    if (Math.abs(f) > 0.05 || Math.abs(s) > 0.05) {
+      const fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
+      ix = fx * f + rx * s; iz = fz * f + rz * s;
+      const l = Math.hypot(ix, iz), mag = Math.min(1, l);
+      if (joy.on && mag > 0.92) run = true;
+      ix = (ix / l) * mag; iz = (iz / l) * mag;
+    } else if (path) {
+      const [tx, tz] = path[0], dx = tx - pos.x, dz = tz - pos.z, d = Math.hypot(dx, dz);
+      if (d < 0.6) { path.shift(); if (!path.length) { path = null; marker.visible = false; } }
+      else {
+        const slow = path.length === 1 ? Math.min(1, 0.3 + d / 2) : 1;
+        ix = (dx / d) * slow; iz = (dz / d) * slow;
+        run = pathLabel !== 'trail' && Math.hypot(path[path.length - 1][0] - pos.x, path[path.length - 1][1] - pos.z) > 40;
+      }
+    }
+    const sp = run ? RUN : WALK;
+    const k = 1 - Math.exp(-dt * 10);
+    vel.x += (ix * sp - vel.x) * k; vel.y += (iz * sp - vel.y) * k;
+    const nx = pos.x + vel.x * dt, nz = pos.z + vel.y * dt;
+    let moved = 0;
+    if (canMove(pos.x, pos.z, nx, nz)) { moved = Math.hypot(nx - pos.x, nz - pos.z); pos.x = nx; pos.z = nz; }
+    else if (canMove(pos.x, pos.z, nx, pos.z)) { moved = Math.abs(nx - pos.x); pos.x = nx; vel.y *= 0.5; }
+    else if (canMove(pos.x, pos.z, pos.x, nz)) { moved = Math.abs(nz - pos.z); pos.z = nz; vel.x *= 0.5; }
+    else { vel.set(0, 0); if (path) { path = null; marker.visible = false; } }
+    const gy = walkY(pos.x, pos.z);
+    pos.y += (gy - pos.y) * (1 - Math.exp(-dt * 18));
+    // 轉身、擺手擺腳
+    const speed = moved / Math.max(dt, 1e-4);
+    if (speed > 0.2) {
+      const want = Math.atan2(vel.x, vel.y);
+      let d = want - heading;
+      d = Math.atan2(Math.sin(d), Math.cos(d));
+      heading += d * (1 - Math.exp(-dt * 12));
+    }
+    phase += dt * speed * 2.6;
+    const amp = Math.min(1, speed / WALK) * (speed > RUN * 0.7 ? 0.95 : 0.6);
+    legL.rotation.x = Math.sin(phase) * amp; legR.rotation.x = -Math.sin(phase) * amp;
+    armL.rotation.x = -Math.sin(phase) * amp * 0.8; armR.rotation.x = Math.sin(phase) * amp * 0.8;
+    armL.rotation.z = 0.08; armR.rotation.z = -0.08;
+    hero.position.set(pos.x, pos.y + Math.abs(Math.cos(phase)) * 0.04 * amp, pos.z);
+    hero.rotation.y = heading;
+    // 跟著走路時，鏡頭慢慢轉到人物背後（使用者剛轉過視角就先不動）
+    if (speed > 0.5 && now - lastUser > 2500 && (path || joy.on || keys.size)) {
+      let d = heading + Math.PI - yaw;
+      d = Math.atan2(Math.sin(d), Math.cos(d));
+      if (path || Math.abs(d) < 2.2) yaw += d * (1 - Math.exp(-dt * (path ? 1.6 : 0.6)));
+    }
+    // 鏡頭：在人物後上方，被建物擋住就拉近
+    camTgt.set(pos.x, pos.y + 1.45, pos.z);
+    let dd = dist;
+    const ox = Math.sin(yaw) * Math.cos(pitch), oy = Math.sin(pitch), oz = Math.cos(yaw) * Math.cos(pitch);
+    for (let t = 0.6; t <= dist; t += 0.4) {
+      const x = camTgt.x + ox * t, y = camTgt.y + oy * t, z = camTgt.z + oz * t, kk = idx(x, z);
+      const code = kk >= 0 ? grid[kk] : 0;
+      if ((code >= BLD && y < tops[code - BLD] + 0.5) || y < groundY(x, z) + 0.3) { dd = Math.max(1.2, t - 0.5); break; }
+    }
+    camWant.set(camTgt.x + ox * dd, camTgt.y + oy * dd, camTgt.z + oz * dd);
+    camWant.y = Math.max(camWant.y, walkY(camWant.x, camWant.z) + 0.35);
+    if (intro) {
+      const t = Math.min(1, (now - intro.t0) / 1300), e = t * t * (3 - 2 * t);
+      camera.position.lerpVectors(intro.pos, camWant, e);
+      controls.target.lerpVectors(intro.tgt, camTgt, e);
+      if (t === 1) intro = null;
+    } else {
+      camera.position.copy(camWant);
+      controls.target.copy(camTgt);
+    }
+    camera.lookAt(controls.target);
+    // 陰影只算人物附近，比較清楚
+    sun.target.position.set(pos.x, pos.y, pos.z);
+    sun.position.copy(sun.target.position).addScaledVector(SUN_DIR, 700);
+    sun.target.updateMatrixWorld();
+    updateNearTrees();
+    seeThrough();
+    updateGrass();
+    grass.visible = true;
+    for (const ns of nearSets) ns.near.visible = ns.set.mesh.visible;
+    if (marker.visible) marker.rotation.z += dt;
+    // 附近的地標、步道
+    let np = null, nd = Infinity;
+    for (const p of places) {
+      const d = Math.hypot(p.x - pos.x, p.z - pos.z), R = p.osm ? 45 : 30;
+      if (d < R && d < nd) { nd = d; np = p; }
+    }
+    if (np !== nearPlace) {
+      nearPlace = np;
+      nearBtn.hidden = !np;
+      if (np) nearBtn.innerHTML = `<b>${np.name}</b><span>看照片與介紹${coarse ? '' : '（Enter）'}</span>`;
+    }
+    trailBtn.hidden = !(pathLabel !== 'trail' || !path) || !nearestTrail();
+  }
+
+  function beforeStyle() { if (state.active) restoreTrees(); }
+  function afterStyle() { if (state.active) { snapshotTrees(); updateNearTrees(true); applyFog(); } }
+  function faceNorth() { yaw = 0; lastUser = performance.now(); }
+
+  return Object.assign(state, { enter, exit, update, teleport, beforeStyle, afterStyle, faceNorth, walkY, get pos() { return pos; } });
+}

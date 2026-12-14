@@ -6,6 +6,7 @@ const GROUP_COLORS = { '文理學院': '#c0592b', '校園景點': '#4f7d3f', '�
 const WALL = new THREE.Color('#e4ddcf');
 const GREEN_ROOF = new THREE.Color('#7f9b5c');
 const $ = (s) => document.querySelector(s);
+let walk = null;   // 散步模式（src/walk.js，第一次按「散步」才載入）
 
 // 版本號取自 index.html 的 app.js?v=…，資料檔一起帶上，避免瀏覽器用到舊快取
 const V = new URL(import.meta.url).searchParams.get('v') || '';
@@ -827,6 +828,7 @@ function select(id, { fly = true } = {}) {
   // 平台類（如鐘樓石台）高度沒意義，不顯示
   showCard(current.group, current.name, current.desc + (h >= 3 ? `\n高約 ${h} 公尺（估計）` : ''), current.source);
   current.btn?.scrollIntoView({ block: 'nearest' });
+  if (walk?.active) { setHighlight(null); if (fly) walk.teleport(current); return; }
   if (fly) flyTo(new THREE.Vector3(current.x, b ? (b.base + b.top) / 2 : current.y - 4, current.z), b ? 300 : 240, 0.9);
 }
 
@@ -849,7 +851,7 @@ function goHome(instant = false) {
   } else flyTo(HOME.target, HOME.dist, HOME.polar, HOME.azimuth);
 }
 goHome(true);
-$('#btn-reset').addEventListener('click', () => { select(null, { fly: false }); goHome(); });
+$('#btn-reset').addEventListener('click', () => { walk?.exit(); select(null, { fly: false }); goHome(); });
 $('#btn-panel').addEventListener('click', () => { $('#app').classList.toggle('panel-hidden'); resize(); });
 $('#btn-fs').addEventListener('click', () => {
   if (document.fullscreenElement) document.exitFullscreen(); else $('#app').requestFullscreen?.();
@@ -967,6 +969,7 @@ const STYLES = {
 let styleKey = 'real';
 function applyStyle(key) {
   const st = STYLES[key] || STYLES.real;
+  walk?.beforeStyle();
   styleKey = STYLES[key] ? key : 'real';
   terrain.material = st.photo ? photoMat : plainMat;
   if (outerMesh) outerMesh.material = st.photo ? outerPhotoMat : outerPlainMat;
@@ -991,6 +994,7 @@ function applyStyle(key) {
   const url = new URL(location.href);
   if (styleKey === 'real') url.searchParams.delete('style'); else url.searchParams.set('style', styleKey);
   history.replaceState(null, '', url);
+  walk?.afterStyle();
 }
 document.querySelectorAll('.style-tools button').forEach((b) => b.addEventListener('click', () => applyStyle(b.dataset.style)));
 {
@@ -1024,7 +1028,7 @@ function orbit(dAz, dPolar) {
   anim = null;
 }
 canvas.addEventListener('wheel', (e) => {
-  if (e.ctrlKey) return;                       // 觸控板捏合（瀏覽器會帶 ctrlKey）→ 交給 MapControls 縮放
+  if (walk?.active || e.ctrlKey) return;                       // 觸控板捏合（瀏覽器會帶 ctrlKey）→ 交給 MapControls 縮放
   // 判斷觸控板：有水平分量；或 Chrome／Safari 觸控板的 wheelDeltaY 恰為 deltaY 的 -3 倍；Firefox 則看是否為非整數像素
   const w = e.wheelDeltaY;
   const trackpad = e.deltaX !== 0 || (w !== undefined && e.deltaY !== 0 && w === -3 * e.deltaY)
@@ -1039,7 +1043,7 @@ canvas.addEventListener('wheel', (e) => {
   const ang = (t) => Math.atan2(t[1].clientY - t[0].clientY, t[1].clientX - t[0].clientX);
   canvas.addEventListener('touchstart', (e) => { lastAng = e.touches.length === 2 ? ang(e.touches) : null; }, { passive: true });
   canvas.addEventListener('touchmove', (e) => {
-    if (e.touches.length !== 2 || lastAng === null) return;
+    if (walk?.active || e.touches.length !== 2 || lastAng === null) return;
     const a = ang(e.touches);
     let d = a - lastAng;
     if (d > Math.PI) d -= 2 * Math.PI; else if (d < -Math.PI) d += 2 * Math.PI;
@@ -1050,7 +1054,7 @@ canvas.addEventListener('wheel', (e) => {
 }
 // 鍵盤：Q／E 旋轉、R／F 俯仰
 addEventListener('keydown', (e) => {
-  if (!modal.hidden || e.target.closest?.('input, textarea')) return;
+  if (walk?.active || !modal.hidden || e.target.closest?.('input, textarea')) return;
   const k = e.key.toLowerCase();
   if (k === 'q') orbit(0.08, 0); else if (k === 'e') orbit(-0.08, 0);
   else if (k === 'r') orbit(0, -0.06); else if (k === 'f') orbit(0, 0.06);
@@ -1058,6 +1062,7 @@ addEventListener('keydown', (e) => {
 // 指北針：箭頭指向北方，點一下轉回正北
 const compass = $('#btn-north');
 compass.addEventListener('click', () => {
+  if (walk?.active) { walk.faceNorth(); return; }
   const sph = new THREE.Spherical().setFromVector3(camera.position.clone().sub(controls.target));
   flyTo(controls.target.clone(), sph.radius, sph.phi, 0);
 });
@@ -1075,7 +1080,7 @@ const ray = new THREE.Raycaster();
 let down = null;
 canvas.addEventListener('pointerdown', (e) => { down = [e.clientX, e.clientY]; });
 canvas.addEventListener('pointerup', (e) => {
-  if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 5) return;
+  if (walk?.active || !down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 5) return;
   const r = canvas.getBoundingClientRect();
   ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), camera);
   const hit = ray.intersectObjects([wallMesh, roofMesh, ...facadeMeshes, terrain], false)[0];
@@ -1106,7 +1111,8 @@ function updateLabels() {
   const shown = [];
   const cand = places.map((p) => {
     v.copy(p.pos).project(camera);
-    return { p, x: (v.x * 0.5 + 0.5) * w, y: (-v.y * 0.5 + 0.5) * h, z: v.z, ok: v.z < 1 && Math.abs(v.x) < 1.1 && Math.abs(v.y) < 1.1 };
+    const ok = v.z < 1 && Math.abs(v.x) < 1.1 && Math.abs(v.y) < 1.1 && (!walk?.active || p.pos.distanceTo(camera.position) < walk.labelRange);
+    return { p, x: (v.x * 0.5 + 0.5) * w, y: (-v.y * 0.5 + 0.5) * h, z: v.z, ok };
   }).sort((a, b) => (b.p === current) - (a.p === current) || a.z - b.z);
   for (const c of cand) {
     const bw = c.p.el.offsetWidth || c.p.name.length * 13 + 28, bh = 24;
@@ -1134,14 +1140,17 @@ function clampView() {
   if (Number.isFinite(gy) && camera.position.y < gy + 8) camera.position.y = gy + 8;
 }
 function tick(now) {
-  if (anim) {
-    const t = Math.min(1, (now - anim.t0) / 1100), k = t * t * (3 - 2 * t);
-    camera.position.lerpVectors(anim.fromPos, anim.toPos, k);
-    controls.target.lerpVectors(anim.fromTgt, anim.toTgt, k);
-    if (t === 1) anim = null;
+  if (walk?.active) walk.update(now);
+  else {
+    if (anim) {
+      const t = Math.min(1, (now - anim.t0) / 1100), k = t * t * (3 - 2 * t);
+      camera.position.lerpVectors(anim.fromPos, anim.toPos, k);
+      controls.target.lerpVectors(anim.fromTgt, anim.toTgt, k);
+      if (t === 1) anim = null;
+    }
+    controls.update();
+    clampView();
   }
-  controls.update();
-  clampView();
   updateCompass();
   renderer.render(scene, camera);
   updateLabels();
@@ -1151,6 +1160,26 @@ controls.addEventListener('start', () => { anim = null; });
 $('#loading').remove();
 requestAnimationFrame(tick);
 
+// ---------- 散步 ----------
+async function startWalk() {
+  if (!walk) {
+    const m = await import(`./walk.js${V ? `?v=${V}` : ''}`);
+    walk = m.createWalk({
+      scene, camera, controls, renderer, canvas, G, groundY, withV, data, buildings, places, openModal, modal, sun, flyTo,
+      treeSets, terrainMats: [photoMat, plainMat], trailMesh,
+      pickTargets: () => [terrain, trailMesh, wallMesh, roofMesh, ...facadeMeshes],
+    });
+  }
+  anim = null;
+  setHighlight(null);
+  // 選了地標就從地標前出發，否則從畫面中央出發；人物面向目前的視線方向
+  const sph = new THREE.Spherical().setFromVector3(camera.position.clone().sub(controls.target));
+  if (current) { walk.enter({ x: current.x, z: current.z, yaw: sph.theta }); walk.teleport(current); }
+  else walk.enter({ x: controls.target.x, z: controls.target.z, yaw: sph.theta });
+}
+$('#btn-walk').addEventListener('click', () => { if (walk?.active) walk.exit(); else startWalk(); });
+
 const initial = new URLSearchParams(location.search).get('place');
 if (initial) select(initial);
-window.__campus = { scene, camera, controls, select, places, openModal };
+if (new URLSearchParams(location.search).has('walk')) startWalk();
+window.__campus = { scene, camera, controls, select, places, openModal, get walk() { return walk; } };

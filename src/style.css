@@ -133,3 +133,27 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink);
 #btn-north span { display: inline-block; position: relative; font-size: 12px; font-weight: 700; line-height: 1; padding-top: 9px; }
 #btn-north span::before { content: ""; position: absolute; left: 50%; top: -3px; margin-left: -5px;
   border: 5px solid transparent; border-bottom: 9px solid #c0392b; border-top: 0; }
+
+/* ---------- 散步模式 ---------- */
+.walk-hud[hidden], .walk-hud [hidden] { display: none !important; }
+.walk-bar { position: absolute; left: 50%; top: 12px; transform: translateX(-50%); z-index: 3; display: flex; align-items: center; gap: 8px;
+  max-width: calc(100% - 120px); padding: 6px 6px 6px 12px; border-radius: 10px; background: var(--chip); color: var(--chip-ink);
+  box-shadow: 0 1px 4px #0003; font-size: 12.5px; }
+.walk-tip { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.walk-bar button { flex: none; border: 0; border-radius: 7px; padding: 6px 11px; font: inherit; font-size: 13px; cursor: pointer; }
+.walk-trail { background: var(--line); color: var(--ink); }
+.walk-exit { background: var(--accent); color: #fff; }
+.walk-near { position: absolute; left: 50%; bottom: 34px; transform: translateX(-50%); z-index: 3; display: flex; flex-direction: column; align-items: center; gap: 2px;
+  border: 0; border-radius: 12px; padding: 8px 16px; background: var(--chip); color: var(--chip-ink); box-shadow: 0 2px 10px #0004; cursor: pointer; font: inherit; }
+.walk-near b { font-size: 15px; }
+.walk-near span { font-size: 12px; color: var(--accent); }
+.walk-joy { position: absolute; left: 22px; bottom: 34px; z-index: 3; width: 116px; height: 116px; border-radius: 50%;
+  background: #ffffff55; border: 2px solid #ffffffaa; box-shadow: 0 1px 6px #0003; touch-action: none; display: grid; place-items: center; }
+.walk-knob { width: 48px; height: 48px; border-radius: 50%; background: #fffffff0; box-shadow: 0 1px 4px #0005; pointer-events: none; }
+#map.walking .style-tools, #map.walking .layer-tools { display: none; }
+#map.walking #btn-walk { background: var(--accent); color: #fff; }
+@media (max-width: 760px) {
+  .walk-bar { left: 12px; right: 60px; transform: none; max-width: none; }
+  .walk-tip { display: none; }
+  .walk-near { bottom: 40px; left: auto; right: 16px; transform: none; }
+}
