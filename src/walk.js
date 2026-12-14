@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const CELL = 1;
-const WALK = 1.6, RUN = 4.5;            // 公尺／秒（接近真人步速；遠的地方直接點地標過去）
+const WALK = 4.5, RUN = 9;              // 公尺／秒（12-14 依 Allen：平常就用跑步速度，Shift 再更快）
 const FREE = 0, WATER = 1, OBST = 2, DECK = 3, TUNNEL = 4, BLD = 10;
 const NEAR_R = 80, NEAR_MAX = 380;      // 換成細緻樹的半徑與上限
 const LABEL_RANGE = 260;
@@ -16,6 +16,7 @@ export function createWalk(ctx) {
   const X0 = G.x0, Z0 = G.z0, NX = Math.floor(((G.nx - 1) * G.step) / CELL), NZ = Math.floor(((G.nz - 1) * G.step) / CELL);
   const grid = new Uint8Array(NX * NZ);
   const paved = new Uint8Array(NX * NZ);   // 道路、步道（不長草）
+  const lift = new Uint8Array(NX * NZ);    // 1 道路、2 步道：色帶比地面高，人要站在上面
   const tops = [];
   const cx = (x) => Math.floor((x - X0) / CELL), cz = (z) => Math.floor((z - Z0) / CELL);
   const idx = (x, z) => { const c = cx(x), r = cz(z); return c < 0 || r < 0 || c >= NX || r >= NZ ? -1 : c + r * NX; };
@@ -86,6 +87,10 @@ export function createWalk(ctx) {
     for (const r of data.roads || []) fillRibbon(r.pts, r.w + 1, 0);
     for (const t of (data.extras || []).filter((x) => x.type === 'trail')) fillRibbon(t.path.map(([x, , z]) => [x, z]), t.w + 0.6, 0);
     for (let i = 0; i < grid.length; i++) paved[i] = grid[i] === 0 ? 1 : 0;
+    grid.fill(0);
+    for (const r of data.roads || []) fillRibbon(r.pts, r.w - 0.6, 1);
+    for (const t of (data.extras || []).filter((x) => x.type === 'trail')) fillRibbon(t.path.map(([x, , z]) => [x, z]), t.w - 0.5, 2);
+    lift.set(grid);
     grid.set(before);
     buildings.forEach((b, i) => {
       if (b.hidden) return;
@@ -147,7 +152,8 @@ export function createWalk(ctx) {
       const t = Math.min(1, Math.max(0, ((x - a[0]) * dx + (z - a[2]) * dz) / L2));
       return a[1] + (b[1] - a[1]) * t + 0.3;
     }
-    return groundY(x, z);
+    const l = k >= 0 ? lift[k] : 0;
+    return groundY(x, z) + (l === 2 ? 0.4 : l === 1 && ctx.roadsVisible() ? 0.35 : 0);
   }
   const special = (x, z) => { const k = idx(x, z); return k >= 0 && (grid[k] === DECK || grid[k] === TUNNEL); };
   function canStand(x, z) {
@@ -157,7 +163,10 @@ export function createWalk(ctx) {
   // 人物半徑 0.3 公尺：中心與四邊都要能站
   function canMove(x0, z0, x1, z1) {
     for (const [ox, oz] of [[0, 0], [0.3, 0], [-0.3, 0], [0, 0.3], [0, -0.3]]) if (!canStand(x1 + ox, z1 + oz)) return false;
-    if (special(x0, z0) || special(x1, z1)) return true;
+    if (special(x0, z0) || special(x1, z1)) {
+      if (x0 === x1 && z0 === z1) return true;
+      return Math.abs(walkY(x1, z1) - walkY(x0, z0)) < 1.2;   // 只能從橋頭／隧道口進出，不會從橋下一步跳上橋面
+    }
     const d = Math.hypot(x1 - x0, z1 - z0);
     return d < 1e-6 || Math.abs(groundY(x1, z1) - groundY(x0, z0)) / d < 1.15;   // 太陡（約 49°）的坡上不去
   }
@@ -493,7 +502,7 @@ export function createWalk(ctx) {
         cen.set(e[i * 16 + 12], e[i * 16 + 13] + sy * 0.3, e[i * 16 + 14]);
         const t = THREE.MathUtils.clamp(segP.subVectors(cen, A).dot(AB) / L2, 0, 1);
         segP.copy(A).addScaledVector(AB, t);
-        const hide = segP.distanceTo(cen) < sx * 1.0 + 0.4;
+        const hide = segP.distanceTo(cen) < sx * 1.3 + 0.6;
         if (hide !== !!ns.hidden?.has(n)) {
           ns.hidden ??= new Set();
           if (hide) { ns.hidden.add(n); ns.near.setMatrixAt(n, ZERO); }
@@ -556,7 +565,6 @@ export function createWalk(ctx) {
     mat.needsUpdate = true;
   }
   for (const m of ctx.terrainMats) addDetail(m, 0.75);
-  addDetail(ctx.trailMesh.material, 0.5);
 
   // ---------- 草叢：只在人物附近、空拍圖上是綠色的空地才長 ----------
   let orthoPx = null;
@@ -723,6 +731,15 @@ export function createWalk(ctx) {
   function teleport(p) {
     // 站在地標前方一段距離、面向地標；建物要退遠一點才看得到全貌，優先站在路上
     const b = p.osm ? buildings.find((x) => x.id === p.osm) : null;
+    if (p.id === 'great-vow-bridge' && deck.length) {   // 大願橋：直接站上橋頭、面向橋
+      const a = deck[6], c = deck[12];
+      setHero(a.x, a.z);
+      yaw = Math.atan2(a.x - c.x, a.z - c.z); pitch = 0.25;
+      heading = yaw + Math.PI; hero.rotation.y = heading;
+      path = null; vel.set(0, 0); treeAt = null; grassAt = null;
+      intro = { t0: performance.now(), pos: camera.position.clone(), tgt: controls.target.clone() };
+      return;
+    }
     const R = b ? Math.max(...b.poly.map(([x, z]) => Math.hypot(x - p.x, z - p.z))) : 0;
     let best = null;
     for (const ring of [R + 14, R + 22, R + 8, R + 32, 4]) {

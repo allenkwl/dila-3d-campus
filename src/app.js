@@ -385,6 +385,7 @@ function meshFrom(pos, col) {
 }
 // ---------- 特殊造型：圓塔、鐘亭 ----------
 const extraGroup = new THREE.Group();
+let bridgeGroup = null;   // 散步模式點橋面要打得到
 scene.add(extraGroup);
 const lam = (c) => new THREE.MeshLambertMaterial({ color: c });
 function shadowed(m) { m.castShadow = m.receiveShadow = true; return m; }
@@ -429,7 +430,8 @@ for (const x of data.extras || []) {
     g.add(box, pyramid(x.w * 0.42 + 1.4, 6.5, x.colH + 3.9));     // 上層攢尖
     extraGroup.add(g);
   } else if (x.type === 'bridge') {
-    extraGroup.add(makeBridge(x));
+    bridgeGroup = makeBridge(x);
+    extraGroup.add(bridgeGroup);
   } else if (x.type === 'tunnel') {
     extraGroup.add(makeTunnel(x));
   } else if (x.type === 'boulder') {
@@ -889,8 +891,59 @@ function flatMesh(pos, color) {
 const roadMesh = flatMesh((data.roads || []).flatMap((r) => ribbon(r.pts, r.w, 0.35)), '#d9d2c3');
 const roadEdge = flatMesh((data.roads || []).filter((r) => r.w >= 4).flatMap((r) => ribbon(r.pts, r.w + 1.6, 0.25)), '#b9b09d');
 // 步道：石板色窄帶，各畫風都顯示（道路在寫實風會隱藏，步道不隱藏）
-const trailMesh = flatMesh((data.extras || []).filter((x) => x.type === 'trail').flatMap((x) => ribbon(x.path.map(([px, , pz]) => [px, pz]), x.w, 0.4)), '#cfc3a6');
-trailMesh.visible = true;
+// 步道：依實拍照片的鋪面貼圖（src/paving.js）；各畫風都顯示（道路在寫實風會隱藏，步道不隱藏）
+const { pavingTexture } = await import(`./paving.js${V ? `?v=${V}` : ''}`);
+const TRAIL_KIND = { 'faxi-trail': 'slab', 'wooden-trail': 'wood', 'life-trail': 'cobble' };
+function ribbonUV(pts, w, lift) {
+  const dense = [];
+  for (let i = 0; i < pts.length - 1; i++) {
+    const [x1, z1] = pts[i], [x2, z2] = pts[i + 1], L = Math.hypot(x2 - x1, z2 - z1), n = Math.max(1, Math.ceil(L / 2));
+    for (let k = 0; k < n; k++) dense.push([x1 + (x2 - x1) * k / n, z1 + (z2 - z1) * k / n]);
+  }
+  dense.push(pts[pts.length - 1]);
+  const pos = [], uv = [];
+  let dist = 0;
+  const side = (i) => {   // 各點的左右兩側（用前後兩段的平均方向，轉彎處不會裂開）
+    const a = dense[Math.max(0, i - 1)], b = dense[Math.min(dense.length - 1, i + 1)], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+    const nx = -(b[1] - a[1]) / L * w / 2, nz = (b[0] - a[0]) / L * w / 2, [x, z] = dense[i];
+    return [[x + nx, groundY(x + nx, z + nz) + lift, z + nz], [x - nx, groundY(x - nx, z - nz) + lift, z - nz]];
+  };
+  let prev = side(0);
+  for (let i = 1; i < dense.length; i++) {
+    const cur = side(i), d0 = dist / w;
+    dist += Math.hypot(dense[i][0] - dense[i - 1][0], dense[i][1] - dense[i - 1][1]);
+    const d1 = dist / w;
+    const [l0, r0] = prev, [l1, r1] = cur;
+    pos.push(...l0, ...r0, ...r1, ...l0, ...r1, ...l1);
+    uv.push(0, d0, 1, d0, 1, d1, 0, d0, 1, d1, 0, d1);
+    prev = cur;
+  }
+  return { pos, uv };
+}
+const trailMeshes = [];
+{
+  const trails = (data.extras || []).filter((x) => x.type === 'trail');
+  const byKind = {};
+  for (const t of trails) {
+    const pts = t.path.map(([px, , pz]) => [px, pz]);
+    let best = null, bd = Infinity;
+    for (const p of data.places) for (const [x, z] of pts) { const d = Math.hypot(p.x - x, p.z - z); if (d < bd) { bd = d; best = p; } }
+    const kind = TRAIL_KIND[best?.id] || 'crazy';
+    const { pos, uv } = ribbonUV(pts, t.w, 0.4);
+    (byKind[kind] ??= { pos: [], uv: [] }).pos.push(...pos);
+    byKind[kind].uv.push(...uv);
+  }
+  for (const [kind, { pos, uv }] of Object.entries(byKind)) {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    g.computeVertexNormals();
+    const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ map: pavingTexture(kind, renderer), side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+    m.receiveShadow = true;
+    scene.add(m);
+    trailMeshes.push(m);
+  }
+}
 const waterPos = [];
 for (const poly of data.waters || []) {
   const ring = poly[0][0] === poly[poly.length - 1][0] && poly[0][1] === poly[poly.length - 1][1] ? poly.slice(0, -1) : poly;
@@ -1166,8 +1219,8 @@ async function startWalk() {
     const m = await import(`./walk.js${V ? `?v=${V}` : ''}`);
     walk = m.createWalk({
       scene, camera, controls, renderer, canvas, G, groundY, withV, data, buildings, places, openModal, modal, sun, flyTo,
-      treeSets, terrainMats: [photoMat, plainMat], trailMesh,
-      pickTargets: () => [terrain, trailMesh, wallMesh, roofMesh, ...facadeMeshes],
+      treeSets, terrainMats: [photoMat, plainMat], roadsVisible: () => roadMesh.visible,
+      pickTargets: () => [terrain, ...trailMeshes, ...(bridgeGroup ? bridgeGroup.children : []), wallMesh, roofMesh, ...facadeMeshes],
     });
   }
   anim = null;
