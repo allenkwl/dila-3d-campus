@@ -4,6 +4,7 @@
 //   slab   長方形石板交錯鋪（法喜步道）：灰色長板、兩側路緣石、中間一道草縫
 //   wood   木棧（木棧步道）：紅褐色木板橫鋪
 //   needle 淺灰大石板、縫裡積落羽松針（海印步道）
+//   asphalt 柏油車道（深灰、白色邊線）；concrete 人行道水泥（淺灰、伸縮縫）——散步時才顯示
 // 貼圖寬度＝步道全寬，長度方向每張貼圖＝一個步道寬，可無縫重複。
 import * as THREE from 'three';
 
@@ -63,6 +64,21 @@ function slabs(S) {
   return img;
 }
 
+function asphalt(S, lines) {
+  const img = new ImageData(S, S), d = img.data, r = rng(41);
+  const patch = Array.from({ length: 64 }, () => 0.94 + r() * 0.1);
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+    const o = (y * S + x) * 4, u = x / S;
+    const n = ((Math.sin(x * 12.9898 + y * 78.233) * 43758.5453) % 1 + 1) % 1;   // 細碎石粒
+    const k = patch[((x >> 5) + (y >> 5) * 8) % 64] * (0.9 + n * 0.2);
+    let c = lines ? [74, 76, 79] : [168, 166, 160];   // 柏油深灰／人行道水泥淺灰
+    if (lines && (Math.abs(u - 0.05) < 0.012 || Math.abs(u - 0.95) < 0.012)) c = [214, 212, 204];   // 白色邊線
+    if (!lines && y % (S / 2) < 2) c = c.map((v) => v * 0.75);   // 水泥伸縮縫
+    d[o] = clamp(c[0] * k); d[o + 1] = clamp(c[1] * k); d[o + 2] = clamp(c[2] * k); d[o + 3] = 255;
+  }
+  return img;
+}
+
 function wood(S) {
   const img = new ImageData(S, S), d = img.data, r = rng(9);
   const planks = 8, tone = Array.from({ length: planks }, () => 0.88 + r() * 0.24);
@@ -79,7 +95,7 @@ function wood(S) {
 export function pavingTexture(kind, renderer) {
   const S = 256, cv = document.createElement('canvas');
   cv.width = cv.height = S;
-  const img = kind === 'slab' ? slabs(S) : kind === 'wood' ? wood(S)
+  const img = kind === 'slab' ? slabs(S) : kind === 'wood' ? wood(S) : kind === 'asphalt' ? asphalt(S, true) : kind === 'concrete' ? asphalt(S, false)
     : kind === 'needle' ? voronoiStones(S, 3, { stone: [178, 176, 168], vary: 0.16, joint: [128, 84, 52], jointW: 5, seed: 31 })
     : kind === 'cobble' ? voronoiStones(S, 7, { stone: [150, 150, 146], vary: 0.3, joint: [104, 112, 86], jointW: 3.2, seed: 21 })
     : voronoiStones(S, 4, { stone: [108, 112, 113], vary: 0.28, joint: [84, 100, 62], jointW: 4.5, seed: 13 });

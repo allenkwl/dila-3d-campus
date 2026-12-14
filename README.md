@@ -127,3 +127,5 @@ python3 scripts/fetch_tiles.py terrain && python3 scripts/fetch_tiles.py ortho 1
 - 視野固定看得遠（霧 900–5000 公尺）。視角：拖曳／觸控板雙指滑動環顧，往上拖會讓鏡頭貼低、抬頭看天（pitch 可到 -1.1）；R F／PageUp PageDown 抬頭低頭；滑鼠滾輪與捏合是遠近。
 - 石刻字：overrides.extras 的 boulder 可加 `carve`（face front/back、vertical、w/h、lines），用 DecalGeometry 投影到石面；海印三昧石正面刻詩、背面「海印三昧」（字型用楷體代替篆書／草書）。
 - 海印步道：沿落羽松夾道（兩排 treeRow）的步道，鋪面 needle＝淺灰大石板、縫裡積松針。
+- 散步時道路：車道（寬 ≥3 m）鋪柏油（白邊線＋路緣石），人行道鋪水泥；穿隧道的路段拉回隧道軸線、貼隧道地面，隧道內路面也是柏油。
+- 建置時清樹：隧道洞身（含洞口前後 6 m）與大願橋兩側 4 m 內不長樹（scripts/build_data.py）。

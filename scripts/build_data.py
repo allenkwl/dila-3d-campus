@@ -595,6 +595,30 @@ def in_area(px, pz):
             return True
     return False
 trees = [t for t in trees if in_area(t[0], t[2])]
+# 隧道裡不長樹：洞身（含兩端洞口前幾公尺）範圍內的樹拿掉
+for x in extras:
+    if x['type'] != 'tunnel':
+        continue
+    (ax, _, az), (bx, _, bz) = x['path'][0], x['path'][-1]
+    L = math.hypot(bx - ax, bz - az); ux, uz = (bx - ax) / L, (bz - az) / L
+    def in_tunnel(px, pz, x=x, ax=ax, az=az, ux=ux, uz=uz, L=L):
+        u = (px - ax) * ux + (pz - az) * uz
+        return -6 < u < L + 6 and abs(-(px - ax) * uz + (pz - az) * ux) < x['r'] + 3
+    trees = [t for t in trees if not in_tunnel(t[0], t[2])]
+# 大願橋：橋面兩側各 4 公尺內的樹拿掉（樹冠會穿出橋面）
+for x in extras:
+    if x['type'] != 'bridge':
+        continue
+    P = [(p[0], p[2]) for p in x['path']]
+    half = max(x.get('wMid', 5), x.get('wEnd', 3)) / 2 + 4
+    def near_bridge(px, pz, P=P, half=half):
+        for (x1, z1), (x2, z2) in zip(P, P[1:]):
+            dx, dz = x2 - x1, z2 - z1
+            t = max(0, min(1, ((px - x1) * dx + (pz - z1) * dz) / (dx * dx + dz * dz or 1)))
+            if math.hypot(px - x1 - t * dx, pz - z1 - t * dz) < half:
+                return True
+        return False
+    trees = [t for t in trees if not near_bridge(t[0], t[2])]
 out = {
     'origin': cfg['origin'],
     'grid': {'x0': round(x_w, 2), 'z0': round(z_n, 2), 'step': GRID, 'nx': nx, 'nz': nz, 'h': grid, 'forest': forest},

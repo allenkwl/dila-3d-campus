@@ -479,6 +479,7 @@ function makeTunnel(x) {
   }
   const road = new THREE.Mesh(new THREE.BoxGeometry(r * 2, 0.2, L + 2), lam('#4a4c4e'));
   road.position.y = -0.1;
+  road.name = 'tunnelRoad';   // 柏油貼圖在 paving.js 載入後補上
   g.add(road);
   // 洞口：擋土牆（挖圓拱洞）＋白色拱圈＋匾
   const archPath = (p, rr, bottom) => {
@@ -905,6 +906,24 @@ $('#btn-fs').addEventListener('click', () => {
 // ---------- 畫風 ----------
 const outerPlainMat = new THREE.MeshLambertMaterial({ vertexColors: true, ...OFFSET });
 
+// 路面高度：穿過圓通海印隧道的路段貼著隧道地面，其他貼地形
+const tunnelX = (data.extras || []).find((x) => x.type === 'tunnel');
+function surfY(x, z) {
+  if (tunnelX) {
+    const [a, b] = tunnelX.path, dx = b[0] - a[0], dz = b[2] - a[2], L = Math.hypot(dx, dz);
+    const u = ((x - a[0]) * dx + (z - a[2]) * dz) / L, v = Math.abs((-(x - a[0]) * dz + (z - a[2]) * dx) / L);
+    if (u > 0 && u < L && v < tunnelX.r + 1) return a[1] + (b[1] - a[1]) * (u / L);
+  }
+  return groundY(x, z);
+}
+// OSM 道路穿隧道的線和隧道軸線不完全重合：隧道範圍內的點拉回軸線上，路才會筆直穿過洞身
+function snapTunnel([x, z]) {
+  if (!tunnelX) return [x, z];
+  const [a, b] = tunnelX.path, dx = b[0] - a[0], dz = b[2] - a[2], L = Math.hypot(dx, dz);
+  const u = ((x - a[0]) * dx + (z - a[2]) * dz) / L, v = Math.abs((-(x - a[0]) * dz + (z - a[2]) * dx) / L);
+  if (u > -1 && u < L + 1 && v < tunnelX.W / 2) { const t = Math.min(L, Math.max(0, u)) / L; return [a[0] + dx * t, a[2] + dz * t]; }
+  return [x, z];
+}
 // 道路、溪流、水池（插畫風格才顯示；寫實風格由空拍圖呈現）
 function ribbon(pts, w, lift) {
   const out = [];
@@ -914,10 +933,11 @@ function ribbon(pts, w, lift) {
     for (let k = 0; k < n; k++) dense.push([x1 + (x2 - x1) * k / n, z1 + (z2 - z1) * k / n]);
   }
   dense.push(pts[pts.length - 1]);
+  for (let i = 0; i < dense.length; i++) dense[i] = snapTunnel(dense[i]);
   for (let i = 0; i < dense.length - 1; i++) {
     const [x1, z1] = dense[i], [x2, z2] = dense[i + 1], L = Math.hypot(x2 - x1, z2 - z1) || 1;
     const nx = -(z2 - z1) / L * w / 2, nz = (x2 - x1) / L * w / 2;
-    const y1 = groundY(x1, z1) + lift, y2 = groundY(x2, z2) + lift;
+    const y1 = surfY(x1, z1) + lift, y2 = surfY(x2, z2) + lift;
     out.push(x1 + nx, y1, z1 + nz, x1 - nx, y1, z1 - nz, x2 - nx, y2, z2 - nz, x1 + nx, y1, z1 + nz, x2 - nx, y2, z2 - nz, x2 + nx, y2, z2 + nz);
   }
   return out;
@@ -945,12 +965,13 @@ function ribbonUV(pts, w, lift) {
     for (let k = 0; k < n; k++) dense.push([x1 + (x2 - x1) * k / n, z1 + (z2 - z1) * k / n]);
   }
   dense.push(pts[pts.length - 1]);
+  for (let i = 0; i < dense.length; i++) dense[i] = snapTunnel(dense[i]);
   const pos = [], uv = [];
   let dist = 0;
   const side = (i) => {   // 各點的左右兩側（用前後兩段的平均方向，轉彎處不會裂開）
     const a = dense[Math.max(0, i - 1)], b = dense[Math.min(dense.length - 1, i + 1)], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
     const nx = -(b[1] - a[1]) / L * w / 2, nz = (b[0] - a[0]) / L * w / 2, [x, z] = dense[i];
-    return [[x + nx, groundY(x + nx, z + nz) + lift, z + nz], [x - nx, groundY(x - nx, z - nz) + lift, z - nz]];
+    return [[x + nx, surfY(x + nx, z + nz) + lift, z + nz], [x - nx, surfY(x - nx, z - nz) + lift, z - nz]];
   };
   let prev = side(0);
   for (let i = 1; i < dense.length; i++) {
@@ -963,6 +984,39 @@ function ribbonUV(pts, w, lift) {
     prev = cur;
   }
   return { pos, uv };
+}
+// 隧道內路面：柏油貼圖（OSM 的隧道路段沒有收進道路資料，路面由隧道模型自己鋪）
+{
+  const tr = scene.getObjectByName('tunnelRoad');
+  if (tr && tunnelX) {
+    const [a, b] = tunnelX.path, L = Math.hypot(b[0] - a[0], b[2] - a[2]);
+    const tex = pavingTexture('asphalt', renderer);
+    tex.repeat.set(1, (L + 2) / (tunnelX.r * 2));
+    tr.material = new THREE.MeshLambertMaterial({ map: tex });
+    tr.receiveShadow = true;
+  }
+}
+// 散步時的路面：車道柏油（白邊線＋路緣石）、人行道水泥
+const walkRoads = [];
+{
+  const add = (rs, kind, w0, lift) => {
+    const pos = [], uv = [];
+    for (const r of rs) { const q = ribbonUV(r.pts, r.w + w0, lift); pos.push(...q.pos); uv.push(...q.uv); }
+    if (!pos.length) return;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    g.computeVertexNormals();
+    const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial(kind === 'curb'
+      ? { color: '#b3b0a7', side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }
+      : { map: pavingTexture(kind, renderer), side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+    m.receiveShadow = true; m.visible = false;
+    scene.add(m); walkRoads.push(m);
+  };
+  const car = (data.roads || []).filter((r) => r.w >= 3), foot = (data.roads || []).filter((r) => r.w < 3);
+  add(car, 'curb', 1.0, 0.3);
+  add(car, 'asphalt', 0, 0.35);
+  add(foot, 'concrete', 0, 0.35);
 }
 const trailMeshes = [];
 {
@@ -1263,8 +1317,8 @@ async function startWalk() {
     const m = await import(`./walk.js${V ? `?v=${V}` : ''}`);
     walk = m.createWalk({
       scene, camera, controls, renderer, canvas, G, groundY, withV, data, buildings, places, openModal, modal, sun, flyTo,
-      treeSets, terrainMats: [photoMat, plainMat], roadsVisible: () => roadMesh.visible,
-      pickTargets: () => [terrain, ...trailMeshes, ...(bridgeGroup ? bridgeGroup.children : []), wallMesh, roofMesh, ...facadeMeshes],
+      treeSets, terrainMats: [photoMat, plainMat], roadsVisible: () => roadMesh.visible || walkRoads[0]?.visible, walkRoads,
+      pickTargets: () => [terrain, ...trailMeshes, ...walkRoads, ...(bridgeGroup ? bridgeGroup.children : []), wallMesh, roofMesh, ...facadeMeshes],
     });
   }
   anim = null;

@@ -736,6 +736,7 @@ export function createWalk(ctx) {
     keys.clear(); joy.x = joy.y = 0;
     restoreTrees();
     sky.visible = false;
+    for (const m of ctx.walkRoads || []) m.visible = false;
     grass.count = 0; grassAt = null;
     uDetail.value = 0;
     camera.near = saved.near; camera.updateProjectionMatrix();
@@ -752,6 +753,7 @@ export function createWalk(ctx) {
     // 走路時霧拉近：遠處粗略的部分淡掉，也比較有空氣感
     scene.fog.near = 900; scene.fog.far = 5000;   // 視野固定看得遠（遠山、海）
     paintSky(); sky.visible = true;
+    for (const m of ctx.walkRoads || []) m.visible = true;   // 柏油路、人行道
   }
   // 窄螢幕：選地標時清單會把頁面往下捲，散步時把地圖捲回畫面頂端（工具列才看得到）
   function showMap() { requestAnimationFrame(() => { if (mapEl.getBoundingClientRect().top < 0) mapEl.scrollIntoView({ block: 'start' }); }); }
