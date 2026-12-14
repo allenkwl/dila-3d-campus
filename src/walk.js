@@ -108,6 +108,10 @@ export function createWalk(ctx) {
       else if (x.type === 'banyans') for (const [px, , pz, s] of x.pts) fillDisc(px, pz, 1.2 * s, OBST);
       else if (x.type === 'pavilion') {
         const th = -(x.ang || 0), c = Math.cos(th), s = Math.sin(th);
+        {   // 台基（欄杆圍起來）整塊擋住
+          const PW = x.w + 7, PD = x.d + 7, at = (lx, lz) => [x.x + lx * c + lz * s, x.z - lx * s + lz * c];
+          fillPoly([at(-PW / 2, -PD / 2), at(PW / 2, -PD / 2), at(PW / 2, PD / 2), at(-PW / 2, PD / 2)], OBST);
+        }
         for (const sx of [-1, -1 / 3, 1 / 3, 1]) for (const sz of [-1, -1 / 3, 1 / 3, 1]) {
           if (Math.abs(sx) !== 1 && Math.abs(sz) !== 1) continue;
           const lx = sx * (x.w / 2 - 0.5), lz = sz * (x.d / 2 - 0.5);

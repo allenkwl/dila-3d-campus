@@ -407,6 +407,31 @@ for (const x of data.extras || []) {
     g.position.set(x.x, x.y, x.z);
     g.rotation.y = -(x.ang || 0);
     const colMat = lam(x.col);
+    // 台基（依照片：淺色石砌平台＋白色欄杆）；坡地上往下延伸到最低處，不會飄在空中
+    {
+      const PW = x.w + 7, PD = x.d + 7, th = -(x.ang || 0), c = Math.cos(th), sn = Math.sin(th);
+      let low = x.y;
+      for (let u = -0.5; u <= 0.5; u += 0.125) for (let v = -0.5; v <= 0.5; v += 0.125) {
+        const lx = u * PW, lz = v * PD;
+        low = Math.min(low, groundY(x.x + lx * c + lz * sn, x.z - lx * sn + lz * c));
+      }
+      const hgt = x.y - low + 1.2;
+      const stone = lam(x.base || '#d6d1c4');
+      const plat = shadowed(new THREE.Mesh(new THREE.BoxGeometry(PW, hgt, PD), stone));
+      plat.position.y = -hgt / 2 + 0.05;
+      g.add(plat);
+      const rail = lam('#f1efe9');
+      for (const [ax, len, ox, oz] of [[0, PW, 0, PD / 2 - 0.2], [0, PW, 0, -PD / 2 + 0.2], [1, PD, PW / 2 - 0.2, 0], [1, PD, -PW / 2 + 0.2, 0]]) {
+        const top = new THREE.Mesh(new THREE.BoxGeometry(ax ? 0.18 : len, 0.14, ax ? len : 0.18), rail);
+        top.position.set(ox, 1.05, oz);
+        g.add(top);
+        for (let t = -len / 2 + 0.2; t <= len / 2 - 0.2; t += 1.4) {
+          const post = new THREE.Mesh(new THREE.BoxGeometry(0.16, 1.0, 0.16), rail);
+          post.position.set(ax ? ox : t, 0.55, ax ? t : oz);
+          g.add(post);
+        }
+      }
+    }
     for (const sx of [-1, -1 / 3, 1 / 3, 1]) for (const sz of [-1, -1 / 3, 1 / 3, 1]) {
       if (Math.abs(sx) !== 1 && Math.abs(sz) !== 1) continue;
       const col = shadowed(new THREE.Mesh(new THREE.BoxGeometry(0.7, x.colH, 0.7), colMat));
