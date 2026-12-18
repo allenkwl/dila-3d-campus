@@ -359,11 +359,14 @@ export function createWalk(ctx) {
   const showNovice = () => { for (const [k, n] of Object.entries(novices)) n.visible = k === novice; };
   showNovice();
 
-  // 慈悲小沙彌改用 3D 模型：H200 Hunyuan3D-2.1 由 5475 文宣圖生成的形狀（無材質）。
-  // 上色：底層依高度分膚色（頭）與海青色；正面再疊一層「原圖正面投影」，閉眼、嘴、合掌的手就是原圖的樣子，往側面漸淡。
+  // 慈悲小沙彌改用 3D 模型：H200 先用 FLUX3-Klein 把 5475 撲滿圖改成 Q 版兩頭身站姿，再用 Hunyuan3D-2.1 轉成形狀（無材質）。
+  // 上色：底層依高度分膚色（頭）、海青色（身體）、白布鞋；正面疊「原圖正面投影」，閉眼、嘴、合掌的手就是原圖的樣子，往側面漸淡。
+  // 走路：沒有骨架，直接改頂點——最底下的腳左右交替往前抬、頭一步一點、身體左右搖（Q 版搖擺走）。
+  let chibi = null;
   {
-    const IMG = { x0: 204 / 1024, x1: 702 / 1024, y0: 150 / 1024, y1: 942 / 1024 };   // 原圖中角色的範圍（比例）
-    const H = 1.12;   // 實際高度（公尺）
+    const IMG = { x0: 268 / 1024, x1: 756 / 1024, y0: 116 / 1024, y1: 926 / 1024 };   // 原圖中角色的範圍（比例）
+    const H = 1.1;   // 實際高度（公尺）
+    const imgY = (py) => H * (1 - (py / 1024 - IMG.y0) / (IMG.y1 - IMG.y0));       // 原圖像素 y → 模型高度
     new GLTFLoader().load(ctx.withV('data/novice_compassion.glb'), (gltf) => {
       let src = null;
       gltf.scene.traverse((o) => { if (o.isMesh && !src) src = o.geometry; });
@@ -373,37 +376,62 @@ export function createWalk(ctx) {
       const bb = g.boundingBox, k = H / (bb.max.y - bb.min.y);
       g.translate(-(bb.min.x + bb.max.x) / 2, -bb.min.y, -(bb.min.z + bb.max.z) / 2);
       g.scale(k, k, k);
+      if (!g.attributes.normal) g.computeVertexNormals();
       g.computeBoundingBox();
       const b2 = g.boundingBox, W = b2.max.x - b2.min.x;
       const p = g.attributes.position, nrm = g.attributes.normal, cnt = p.count;
-      const col = new Float32Array(cnt * 4), uv = new Float32Array(cnt * 2);
-      const skinC = new THREE.Color(SKIN), robeC = new THREE.Color('#d7d9da'), c = new THREE.Color();
-      const neckY = H * (1 - (500 / 1024 - IMG.y0) / (IMG.y1 - IMG.y0));   // 原圖下巴約在 y=500
+      const col = new Float32Array(cnt * 3), alpha = new Float32Array(cnt * 4), uv = new Float32Array(cnt * 2);
+      const skinC = new THREE.Color(SKIN), robeC = new THREE.Color('#d4d6d7'), shoeC = new THREE.Color('#eceeee'), c = new THREE.Color();
+      const neckY = imgY(470), hemY = imgY(850), footY = imgY(868);   // 下巴、袍子下襬、腳
       for (let i = 0; i < cnt; i++) {
         const x = p.getX(i), y = p.getY(i), nz = nrm.getZ(i);
-        c.copy(robeC).lerp(skinC, THREE.MathUtils.smoothstep(y, neckY - 0.02, neckY + 0.02)).toArray(col, i * 4);
-        col[i * 4 + 3] = THREE.MathUtils.clamp((nz - 0.05) / 0.35, 0, 1);   // 投影層：正面全顯、側面漸淡
+        c.copy(y < hemY ? shoeC : robeC).lerp(skinC, THREE.MathUtils.smoothstep(y, neckY - 0.02, neckY + 0.02)).toArray(col, i * 3);
+        alpha[i * 4] = alpha[i * 4 + 1] = alpha[i * 4 + 2] = 1;
+        alpha[i * 4 + 3] = THREE.MathUtils.clamp((nz - 0.05) / 0.35, 0, 1);   // 投影層：正面全顯、側面漸淡
         uv[i * 2] = IMG.x0 + ((x - b2.min.x) / W) * (IMG.x1 - IMG.x0);
         uv[i * 2 + 1] = 1 - (IMG.y0 + (1 - y / H) * (IMG.y1 - IMG.y0));
       }
-      g.setAttribute('color', new THREE.BufferAttribute(col, 4));
+      g.setAttribute('color', new THREE.BufferAttribute(col, 3));
       g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+      p.setUsage(THREE.DynamicDrawUsage);
       const n = novices.compassion;
       for (const ch of [...n.children]) n.remove(ch);
-      const sway = new THREE.Group(); n.add(sway);
       const base = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true }));
-      base.castShadow = true; sway.add(base);
-      // 投影層只留正面（z > 0）的三角形，稍微外推避免和底層打架
-      const fg = g.clone(), fp = fg.attributes.position, fn = fg.attributes.normal, keep = [], idx = fg.index.array;
-      for (let i = 0; i < fp.count; i++) fp.setXYZ(i, fp.getX(i) + fn.getX(i) * 0.002, fp.getY(i) + fn.getY(i) * 0.002, fp.getZ(i) + fn.getZ(i) * 0.002);
-      for (let t = 0; t < idx.length; t += 3) if (fp.getZ(idx[t]) > 0 && fp.getZ(idx[t + 1]) > 0 && fp.getZ(idx[t + 2]) > 0) keep.push(idx[t], idx[t + 1], idx[t + 2]);
+      base.castShadow = true; n.add(base);
+      // 投影層：共用同一份頂點（走路變形一起動），只留正面的三角形
+      const fg = new THREE.BufferGeometry();
+      fg.setAttribute('position', p); fg.setAttribute('normal', nrm); fg.setAttribute('uv', g.attributes.uv);
+      fg.setAttribute('color', new THREE.BufferAttribute(alpha, 4));
+      const idx = g.index.array, keep = [];
+      for (let t = 0; t < idx.length; t += 3) if (p.getZ(idx[t]) > 0 && p.getZ(idx[t + 1]) > 0 && p.getZ(idx[t + 2]) > 0) keep.push(idx[t], idx[t + 1], idx[t + 2]);
       fg.setIndex(keep);
-      const fc = fg.attributes.color;
-      for (let i = 0; i < fc.count; i++) fc.setXYZ(i, 1, 1, 1);
-      const fmat = new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, alphaTest: 0.02, depthWrite: false });
-      new THREE.TextureLoader().load(ctx.withV('data/novice_compassion_front.jpg'), (t) => { t.colorSpace = THREE.SRGBColorSpace; fmat.map = t; fmat.needsUpdate = true; sway.add(new THREE.Mesh(fg, fmat)); });
-      n.userData = { feet: [], body: sway, props: new THREE.Group(), head: new THREE.Group() };
+      const fmat = new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, alphaTest: 0.02, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+      new THREE.TextureLoader().load(ctx.withV('data/novice_compassion_front.jpg'), (t) => { t.colorSpace = THREE.SRGBColorSpace; fmat.map = t; fmat.needsUpdate = true; const m = new THREE.Mesh(fg, fmat); m.frustumCulled = false; n.add(m); });
+      base.frustumCulled = false;   // 頂點會動，包圍球不更新
+      chibi = { p, orig: Float32Array.from(p.array), neckY, footY, H, atRest: false };
+      n.userData = { feet: [], body: new THREE.Group(), props: new THREE.Group(), head: new THREE.Group(), chibi: true };
     }, undefined, (e) => console.warn('小沙彌模型載入失敗，改用簡易版', e));
+  }
+  // Q 版搖擺走：腳交替往前抬、頭點、整隻左右搖。amp=0 時回到原形
+  function chibiPose(phase, amp) {
+    const ch = chibi;
+    if (!ch) return;
+    if (amp < 0.01) { if (ch.atRest) return; ch.atRest = true; amp = 0; } else ch.atRest = false;   // 停下時只還原一次
+    const a = ch.p.array, o = ch.orig, s = Math.sin(phase) * amp;
+    const nod = Math.abs(Math.cos(phase)) * 0.07 * amp, cN = Math.cos(nod), sN = Math.sin(nod);
+    for (let i = 0; i < a.length; i += 3) {
+      let x = o[i], y = o[i + 1], z = o[i + 2];
+      if (y < ch.footY) {   // 腳：左右兩半交替前後，往前的那隻抬一點
+        const w = 1 - y / ch.footY, side = x < 0 ? 1 : -1, sw = s * side;
+        z += sw * 0.09 * (0.4 + 0.6 * w);
+        y += Math.max(0, sw) * 0.035 * w;
+      } else if (y > ch.neckY) {   // 頭：以脖子為軸往前點
+        const dy = y - ch.neckY;
+        y = ch.neckY + dy * cN - z * sN; z = dy * sN + z * cN;
+      }
+      a[i] = x; a[i + 1] = y; a[i + 2] = z;
+    }
+    ch.p.needsUpdate = true;
   }
   hero.visible = false;
   scene.add(hero);
@@ -1065,6 +1093,7 @@ export function createWalk(ctx) {
       u.body.rotation.z = Math.sin(phase) * 0.05 * amp;
       u.props.position.y = Math.abs(Math.sin(phase)) * 0.012 * amp;
       u.head.rotation.z = Math.sin(phase) * 0.04 * amp;
+      if (u.chibi) { chibiPose(phase, amp); novices.compassion.rotation.z = Math.sin(phase) * 0.08 * amp; }
     }
     hero.position.set(pos.x, pos.y + Math.abs(Math.cos(phase)) * 0.035 * amp, pos.z);
     hero.rotation.y = heading;
