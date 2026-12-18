@@ -359,63 +359,94 @@ export function createWalk(ctx) {
   const showNovice = () => { for (const [k, n] of Object.entries(novices)) n.visible = k === novice; };
   showNovice();
 
-  // 慈悲小沙彌改用 3D 模型：H200 先用 FLUX3-Klein 把 5475 撲滿圖改成 Q 版兩頭身站姿，再用 Hunyuan3D-2.1 轉成形狀（無材質）。
-  // 上色：底層依高度分膚色（頭）、海青色（身體）、白布鞋；正面疊「原圖正面投影」，閉眼、嘴、合掌的手就是原圖的樣子，往側面漸淡。
-  // 走路：沒有骨架，直接改頂點——最底下的腳左右交替往前抬、頭一步一點、身體左右搖（Q 版搖擺走）。
-  let chibi = null;
-  {
-    const IMG = { x0: 268 / 1024, x1: 756 / 1024, y0: 116 / 1024, y1: 926 / 1024 };   // 原圖中角色的範圍（比例）
-    const H = 1.1;   // 實際高度（公尺）
-    const imgY = (py) => H * (1 - (py / 1024 - IMG.y0) / (IMG.y1 - IMG.y0));       // 原圖像素 y → 模型高度
-    new GLTFLoader().load(ctx.withV('data/novice_compassion.glb'), (gltf) => {
+  // 小沙彌 3D 模型（兩尊同一套做法）：H200 先用 FLUX3-Klein 把 5475 文宣圖改成 Q 版兩頭身站姿，
+  // 再用 810A TRELLIS.2 生成有貼圖的模型（全身有顏色、雙腳分開）。
+  // （試過正面再疊 Q 版原圖投影，但 TRELLIS 形狀和原圖比例不完全一樣，手和臉會出現雙重影像，所以只用模型自己的貼圖。）
+  // 走路：沒有骨架，直接改頂點（見 chibiPose）。模型 3.7～4 MB，進入散步模式才載入，載好前先用程式拼的簡易版。
+  const CHIBI = {
+    compassion: { glb: 'data/novice_compassion.glb', box: [268, 756, 116, 926], neck: 470, hem: 850, foot: 868 },
+    wisdom: { glb: 'data/novice_wisdom.glb', box: [224, 800, 46, 980], neck: 440, hem: 900, foot: 915, warmSkin: true, smoothHead: 4 },
+  };
+  // TRELLIS 的膚色有時偏橘（智慧版），把貼圖裡偏橘的皮膚拉回原圖的淡膚色，保留明暗
+  function calmSkin(tex) {
+    const img = tex.image, cv = document.createElement('canvas');
+    cv.width = img.width; cv.height = img.height;
+    const g = cv.getContext('2d'); g.drawImage(img, 0, 0);
+    const d = g.getImageData(0, 0, cv.width, cv.height), a = d.data, hsl = {}, c = new THREE.Color(), target = new THREE.Color('#f2cfb4');
+    for (let i = 0; i < a.length; i += 4) {
+      c.setRGB(a[i] / 255, a[i + 1] / 255, a[i + 2] / 255).getHSL(hsl);
+      if (hsl.h > 0.1 || hsl.s < 0.25) continue;   // 只動橘紅色系、夠飽和的（皮膚），灰袍不動
+      const w = THREE.MathUtils.smoothstep(hsl.s, 0.25, 0.4), l = THREE.MathUtils.clamp(hsl.l * 1.25, 0, 0.92);
+      const t = target.clone(); const th = {}; t.getHSL(th); t.setHSL(th.h, th.s, l);
+      c.lerp(t, w);
+      a[i] = c.r * 255; a[i + 1] = c.g * 255; a[i + 2] = c.b * 255;
+    }
+    g.putImageData(d, 0, 0);
+    const out = new THREE.CanvasTexture(cv); out.colorSpace = THREE.SRGBColorSpace; out.flipY = tex.flipY;
+    return out;
+  }
+  const chibiState = {};
+  // 頭部網格平滑（TRELLIS 有時在光頭上生出顆粒）：同位置的頂點（貼圖接縫）當成同一點，鄰點平均 n 輪
+  function smoothAbove(g, y0, n) {
+    const p = g.attributes.position, idx = g.index.array, key = new Map(), grp = new Int32Array(p.count);
+    for (let i = 0; i < p.count; i++) {
+      const k = `${p.getX(i).toFixed(4)},${p.getY(i).toFixed(4)},${p.getZ(i).toFixed(4)}`;
+      if (!key.has(k)) key.set(k, key.size);
+      grp[i] = key.get(k);
+    }
+    const G = key.size, nb = Array.from({ length: G }, () => new Set()), pos = new Float32Array(G * 3);
+    for (let i = 0; i < p.count; i++) { pos[grp[i] * 3] = p.getX(i); pos[grp[i] * 3 + 1] = p.getY(i); pos[grp[i] * 3 + 2] = p.getZ(i); }
+    for (let t = 0; t < idx.length; t += 3) for (let a = 0; a < 3; a++) { const u = grp[idx[t + a]], v = grp[idx[t + (a + 1) % 3]]; nb[u].add(v); nb[v].add(u); }
+    for (let it = 0; it < n; it++) {
+      const nxt = pos.slice();
+      for (let gi = 0; gi < G; gi++) {
+        const y = pos[gi * 3 + 1];
+        if (y < y0) continue;
+        const w = THREE.MathUtils.smoothstep(y, y0, y0 + 0.05) * 0.6;
+        let sx = 0, sy = 0, sz = 0;
+        for (const q of nb[gi]) { sx += pos[q * 3]; sy += pos[q * 3 + 1]; sz += pos[q * 3 + 2]; }
+        const c = nb[gi].size || 1;
+        nxt[gi * 3] += (sx / c - pos[gi * 3]) * w; nxt[gi * 3 + 1] += (sy / c - pos[gi * 3 + 1]) * w; nxt[gi * 3 + 2] += (sz / c - pos[gi * 3 + 2]) * w;
+      }
+      pos.set(nxt);
+    }
+    for (let i = 0; i < p.count; i++) p.setXYZ(i, pos[grp[i] * 3], pos[grp[i] * 3 + 1], pos[grp[i] * 3 + 2]);
+    g.computeVertexNormals();
+  }
+  function loadChibi(kind) {
+    if (chibiState[kind]) return;
+    chibiState[kind] = { loading: true };
+    const cfg = CHIBI[kind], [bx0, bx1, by0, by1] = cfg.box.map((v) => v / 1024), H = 1.1;
+    const imgY = (py) => H * (1 - (py / 1024 - by0) / (by1 - by0));   // 原圖像素 y → 模型高度
+    new GLTFLoader().load(ctx.withV(cfg.glb), (gltf) => {
       let src = null;
-      gltf.scene.traverse((o) => { if (o.isMesh && !src) src = o.geometry; });
+      gltf.scene.traverse((o) => { if (o.isMesh && !src) src = o; });
       if (!src) return;
-      const g = src.clone();
+      const g = src.geometry.clone(), sm = src.material;
       g.computeBoundingBox();
       const bb = g.boundingBox, k = H / (bb.max.y - bb.min.y);
       g.translate(-(bb.min.x + bb.max.x) / 2, -bb.min.y, -(bb.min.z + bb.max.z) / 2);
       g.scale(k, k, k);
       if (!g.attributes.normal) g.computeVertexNormals();
       g.computeBoundingBox();
-      const b2 = g.boundingBox, W = b2.max.x - b2.min.x;
-      const p = g.attributes.position, nrm = g.attributes.normal, cnt = p.count;
-      const col = new Float32Array(cnt * 3), alpha = new Float32Array(cnt * 4), uv = new Float32Array(cnt * 2);
-      const skinC = new THREE.Color(SKIN), robeC = new THREE.Color('#d4d6d7'), shoeC = new THREE.Color('#eceeee'), c = new THREE.Color();
-      const neckY = imgY(470), hemY = imgY(850), footY = imgY(868);   // 下巴、袍子下襬、腳
-      for (let i = 0; i < cnt; i++) {
-        const x = p.getX(i), y = p.getY(i), nz = nrm.getZ(i);
-        c.copy(y < hemY ? shoeC : robeC).lerp(skinC, THREE.MathUtils.smoothstep(y, neckY - 0.02, neckY + 0.02)).toArray(col, i * 3);
-        alpha[i * 4] = alpha[i * 4 + 1] = alpha[i * 4 + 2] = 1;
-        alpha[i * 4 + 3] = THREE.MathUtils.clamp((nz - 0.05) / 0.35, 0, 1);   // 投影層：正面全顯、側面漸淡
-        uv[i * 2] = IMG.x0 + ((x - b2.min.x) / W) * (IMG.x1 - IMG.x0);
-        uv[i * 2 + 1] = 1 - (IMG.y0 + (1 - y / H) * (IMG.y1 - IMG.y0));
-      }
-      g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-      g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+      const p = g.attributes.position;
+      if (cfg.smoothHead) smoothAbove(g, imgY(cfg.neck) + 0.03, cfg.smoothHead);
       p.setUsage(THREE.DynamicDrawUsage);
-      const n = novices.compassion;
+      // 只用模型的顏色貼圖：不用金屬度（沒有環境貼圖時會變黑），也不用法線貼圖（光頭會出現顆粒、像螺髮）
+      const map = cfg.warmSkin && sm.map ? calmSkin(sm.map) : sm.map;
+      const base = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ map, side: THREE.DoubleSide }));
+      base.castShadow = true; base.frustumCulled = false;   // 頂點會動，包圍球不更新
+      const n = novices[kind];
       for (const ch of [...n.children]) n.remove(ch);
-      const base = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true }));
-      base.castShadow = true; n.add(base);
-      // 投影層：共用同一份頂點（走路變形一起動），只留正面的三角形
-      const fg = new THREE.BufferGeometry();
-      fg.setAttribute('position', p); fg.setAttribute('normal', nrm); fg.setAttribute('uv', g.attributes.uv);
-      fg.setAttribute('color', new THREE.BufferAttribute(alpha, 4));
-      const idx = g.index.array, keep = [];
-      for (let t = 0; t < idx.length; t += 3) if (p.getZ(idx[t]) > 0 && p.getZ(idx[t + 1]) > 0 && p.getZ(idx[t + 2]) > 0) keep.push(idx[t], idx[t + 1], idx[t + 2]);
-      fg.setIndex(keep);
-      const fmat = new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, alphaTest: 0.02, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-      new THREE.TextureLoader().load(ctx.withV('data/novice_compassion_front.jpg'), (t) => { t.colorSpace = THREE.SRGBColorSpace; fmat.map = t; fmat.needsUpdate = true; const m = new THREE.Mesh(fg, fmat); m.frustumCulled = false; n.add(m); });
-      base.frustumCulled = false;   // 頂點會動，包圍球不更新
-      chibi = { p, orig: Float32Array.from(p.array), neckY, footY, H, atRest: false };
-      n.userData = { feet: [], body: new THREE.Group(), props: new THREE.Group(), head: new THREE.Group(), chibi: true };
-    }, undefined, (e) => console.warn('小沙彌模型載入失敗，改用簡易版', e));
+      n.add(base);
+      chibiState[kind] = { p, orig: Float32Array.from(p.array), neckY: imgY(cfg.neck), footY: imgY(cfg.foot), atRest: false };
+      n.userData = { feet: [], body: new THREE.Group(), props: new THREE.Group(), head: new THREE.Group(), chibi: kind };
+    }, undefined, (e) => { console.warn('小沙彌模型載入失敗，沿用簡易版', e); });
   }
   // Q 版搖擺走：腳交替往前抬、頭點、整隻左右搖。amp=0 時回到原形
-  function chibiPose(phase, amp) {
-    const ch = chibi;
-    if (!ch) return;
+  function chibiPose(kind, phase, amp) {
+    const ch = chibiState[kind];
+    if (!ch || !ch.p) return;
     if (amp < 0.01) { if (ch.atRest) return; ch.atRest = true; amp = 0; } else ch.atRest = false;   // 停下時只還原一次
     const a = ch.p.array, o = ch.orig, s = Math.sin(phase) * amp;
     const nod = Math.abs(Math.cos(phase)) * 0.07 * amp, cN = Math.cos(nod), sN = Math.sin(nod);
@@ -803,7 +834,7 @@ export function createWalk(ctx) {
   const toggleNovice = () => {
     novice = novice === 'wisdom' ? 'compassion' : 'wisdom';
     try { localStorage.setItem('campus3d.novice', novice); } catch {}
-    showNovice(); setNoviceBtn();
+    showNovice(); setNoviceBtn(); loadChibi(novice);
   };
   setNoviceBtn();
   noviceBtn.addEventListener('click', toggleNovice);
@@ -828,6 +859,7 @@ export function createWalk(ctx) {
     hero.position.copy(pos);
   }
   function enter({ x, z, yaw: y0 } = {}) {
+    loadChibi(novice);
     if (state.active) return;
     if (!gridBuilt) { buildGrid(); gridBuilt = true; }
     const spot = nearestFree(x, z, 80) || nearestFree(-20, -300, 80);
@@ -1093,7 +1125,7 @@ export function createWalk(ctx) {
       u.body.rotation.z = Math.sin(phase) * 0.05 * amp;
       u.props.position.y = Math.abs(Math.sin(phase)) * 0.012 * amp;
       u.head.rotation.z = Math.sin(phase) * 0.04 * amp;
-      if (u.chibi) { chibiPose(phase, amp); novices.compassion.rotation.z = Math.sin(phase) * 0.08 * amp; }
+      if (u.chibi) { chibiPose(u.chibi, phase, amp); novices[u.chibi].rotation.z = Math.sin(phase) * 0.08 * amp; }
     }
     hero.position.set(pos.x, pos.y + Math.abs(Math.cos(phase)) * 0.035 * amp, pos.z);
     hero.rotation.y = heading;
