@@ -4,6 +4,7 @@
 // 大願橋橋面與圓通海印隧道內另有高度。進入時只在人物附近換上細緻的樹、收緊陰影範圍、地面加細紋。
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 const CELL = 1;
 const WALK = 4.5, RUN = 9;              // 公尺／秒（12-14 依 Allen：平常就用跑步速度，Shift 再更快）
@@ -357,6 +358,53 @@ export function createWalk(ctx) {
   let novice = localStorage.getItem('campus3d.novice') === 'compassion' ? 'compassion' : 'wisdom';
   const showNovice = () => { for (const [k, n] of Object.entries(novices)) n.visible = k === novice; };
   showNovice();
+
+  // 慈悲小沙彌改用 3D 模型：H200 Hunyuan3D-2.1 由 5475 文宣圖生成的形狀（無材質）。
+  // 上色：底層依高度分膚色（頭）與海青色；正面再疊一層「原圖正面投影」，閉眼、嘴、合掌的手就是原圖的樣子，往側面漸淡。
+  {
+    const IMG = { x0: 204 / 1024, x1: 702 / 1024, y0: 150 / 1024, y1: 942 / 1024 };   // 原圖中角色的範圍（比例）
+    const H = 1.12;   // 實際高度（公尺）
+    new GLTFLoader().load(ctx.withV('data/novice_compassion.glb'), (gltf) => {
+      let src = null;
+      gltf.scene.traverse((o) => { if (o.isMesh && !src) src = o.geometry; });
+      if (!src) return;
+      const g = src.clone();
+      g.computeBoundingBox();
+      const bb = g.boundingBox, k = H / (bb.max.y - bb.min.y);
+      g.translate(-(bb.min.x + bb.max.x) / 2, -bb.min.y, -(bb.min.z + bb.max.z) / 2);
+      g.scale(k, k, k);
+      g.computeBoundingBox();
+      const b2 = g.boundingBox, W = b2.max.x - b2.min.x;
+      const p = g.attributes.position, nrm = g.attributes.normal, cnt = p.count;
+      const col = new Float32Array(cnt * 4), uv = new Float32Array(cnt * 2);
+      const skinC = new THREE.Color(SKIN), robeC = new THREE.Color('#d7d9da'), c = new THREE.Color();
+      const neckY = H * (1 - (500 / 1024 - IMG.y0) / (IMG.y1 - IMG.y0));   // 原圖下巴約在 y=500
+      for (let i = 0; i < cnt; i++) {
+        const x = p.getX(i), y = p.getY(i), nz = nrm.getZ(i);
+        c.copy(robeC).lerp(skinC, THREE.MathUtils.smoothstep(y, neckY - 0.02, neckY + 0.02)).toArray(col, i * 4);
+        col[i * 4 + 3] = THREE.MathUtils.clamp((nz - 0.05) / 0.35, 0, 1);   // 投影層：正面全顯、側面漸淡
+        uv[i * 2] = IMG.x0 + ((x - b2.min.x) / W) * (IMG.x1 - IMG.x0);
+        uv[i * 2 + 1] = 1 - (IMG.y0 + (1 - y / H) * (IMG.y1 - IMG.y0));
+      }
+      g.setAttribute('color', new THREE.BufferAttribute(col, 4));
+      g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+      const n = novices.compassion;
+      for (const ch of [...n.children]) n.remove(ch);
+      const sway = new THREE.Group(); n.add(sway);
+      const base = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true }));
+      base.castShadow = true; sway.add(base);
+      // 投影層只留正面（z > 0）的三角形，稍微外推避免和底層打架
+      const fg = g.clone(), fp = fg.attributes.position, fn = fg.attributes.normal, keep = [], idx = fg.index.array;
+      for (let i = 0; i < fp.count; i++) fp.setXYZ(i, fp.getX(i) + fn.getX(i) * 0.002, fp.getY(i) + fn.getY(i) * 0.002, fp.getZ(i) + fn.getZ(i) * 0.002);
+      for (let t = 0; t < idx.length; t += 3) if (fp.getZ(idx[t]) > 0 && fp.getZ(idx[t + 1]) > 0 && fp.getZ(idx[t + 2]) > 0) keep.push(idx[t], idx[t + 1], idx[t + 2]);
+      fg.setIndex(keep);
+      const fc = fg.attributes.color;
+      for (let i = 0; i < fc.count; i++) fc.setXYZ(i, 1, 1, 1);
+      const fmat = new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, alphaTest: 0.02, depthWrite: false });
+      new THREE.TextureLoader().load(ctx.withV('data/novice_compassion_front.jpg'), (t) => { t.colorSpace = THREE.SRGBColorSpace; fmat.map = t; fmat.needsUpdate = true; sway.add(new THREE.Mesh(fg, fmat)); });
+      n.userData = { feet: [], body: sway, props: new THREE.Group(), head: new THREE.Group() };
+    }, undefined, (e) => console.warn('小沙彌模型載入失敗，改用簡易版', e));
+  }
   hero.visible = false;
   scene.add(hero);
 
@@ -1013,7 +1061,7 @@ export function createWalk(ctx) {
     const amp = Math.min(1, speed / WALK) * (speed > RUN * 0.7 ? 0.95 : 0.6);
     {   // 小沙彌走路：鞋尖前後、袍子左右擺、手上的書或合掌跟著輕輕上下
       const u = novices[novice].userData;
-      u.feet[0].position.z = 0.12 + Math.sin(phase) * 0.07 * amp; u.feet[1].position.z = 0.12 - Math.sin(phase) * 0.07 * amp;
+      if (u.feet.length) { u.feet[0].position.z = 0.12 + Math.sin(phase) * 0.07 * amp; u.feet[1].position.z = 0.12 - Math.sin(phase) * 0.07 * amp; }
       u.body.rotation.z = Math.sin(phase) * 0.05 * amp;
       u.props.position.y = Math.abs(Math.sin(phase)) * 0.012 * amp;
       u.head.rotation.z = Math.sin(phase) * 0.04 * amp;
