@@ -123,7 +123,7 @@ python3 scripts/fetch_tiles.py terrain && python3 scripts/fetch_tiles.py ortho 1
 - 碰撞用 1 公尺格網：建物、水體、溪流、樹幹與特殊造型擋住；大願橋橋面、圓通海印隧道有各自高度。不能進入建物（沒有室內資料）。
 - 只在人物附近換上細緻的樹（葉叢貼圖）、長草（依空拍圖綠色處）、地面細紋，並收緊陰影範圍。
 - 人偶是「大願興學小沙彌」（2007 年 5475 大願興學結緣撲滿的造型，見[大願·校史館 5475 專案](https://greatvow.dila.edu.tw/?page_id=2379)）：📖 智慧小沙彌（捧書誦讀）與 🙏 慈悲小沙彌（雙手合掌）兩款，散步工具列按鈕或 V 鍵切換，選擇記在 localStorage。全部用程式產生：光頭圓臉（臉畫在球面展開貼圖上，不會變形）、灰色海青鐘形下襬。舊的校長臉貼圖 `data/avatar_face.png` 留著備用。
-  - 兩尊都是 3D 模型（`data/novice_compassion.glb`、`data/novice_wisdom.glb`，各約 4 MB，進散步模式才載入，載好前用程式拼的簡易版）：H200 先用 FLUX3-Klein 把 5475 文宣圖改成 Q 版兩頭身站姿（慈悲 seed 202、智慧 seed 101），再用 810A TRELLIS.2 生成有貼圖的模型（智慧版用 seed+700 那組，預設 seed 貼圖失敗）。網頁只用顏色貼圖：金屬度與法線貼圖不用（沒有環境貼圖時會變黑、光頭會起顆粒）；智慧版載入時把偏橘的膚色拉回淡膚色（calmSkin）、頭部網格平滑 4 輪（smoothAbove）。試過正面再疊原圖投影，但 TRELLIS 形狀和原圖比例不同、手臉出現雙影，已拿掉。沒有骨架，走路用頂點變形做 Q 版搖擺走：最底下的腳左右交替前後、往前的抬一點，頭以脖子為軸點頭，整隻左右搖。
+  - 兩尊都是 3D 模型（`data/novice_compassion.glb`、`data/novice_wisdom.glb`，各約 1.1 MB，進散步模式才載入，載好前用程式拼的簡易版）：H200 先用 FLUX3-Klein 把 Q 版插畫畫成公仔商品照（Allen 選 seed 303），再用 Pixal3D 生成 2048 貼圖、約 2 萬面的模型（慈悲版用去掉頭頂碎片的 _clean 版）。原檔約 10 MB，用 `python3 scripts/slim_glb.py 原檔.glb 輸出.glb 2048 85` 精簡：只留顏色貼圖（轉 JPEG），金屬度、法線貼圖、切線都拿掉。H200 原檔在 /data/CPU/ComfyUI/output/3d/campus/novice_*_fig303_pixal2k_*（流程 klein_figure_api.json＋pixal3d_tex2k_clean_api.json）。沒有骨架，走路用頂點變形做 Q 版搖擺走：最底下的腳左右交替前後、往前的抬一點，頭以脖子為軸點頭，整隻左右搖。
 - 步道鋪面（src/paving.js，依實拍照片）：法喜步道＝長方形石板＋路緣石＋中間草縫；木棧步道＝紅褐木板；生命園區步道＝淺灰小石；其他＝深灰冰裂紋板岩。步道色帶比地面高 0.4 公尺，人走在上面會跟著墊高。
 - 視野固定看得遠（霧 900–5000 公尺）。視角：拖曳／觸控板雙指滑動環顧，往上拖會讓鏡頭貼低、抬頭看天（pitch 可到 -1.1）；R F／PageUp PageDown 抬頭低頭；滑鼠滾輪與捏合是遠近。
 - 石刻字：overrides.extras 的 boulder 可加 `carve`（face front/back、vertical、w/h、lines），用 DecalGeometry 投影到石面；海印三昧石正面刻詩、背面「海印三昧」（字型用楷體代替篆書／草書）。

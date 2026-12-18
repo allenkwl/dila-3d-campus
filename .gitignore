@@ -4,3 +4,4 @@ __pycache__/
 .claude/settings.local.json
 .wisdom_candidates.png
 .trellis_compare.png
+.pixal3d_compare.png

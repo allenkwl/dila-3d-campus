@@ -359,13 +359,14 @@ export function createWalk(ctx) {
   const showNovice = () => { for (const [k, n] of Object.entries(novices)) n.visible = k === novice; };
   showNovice();
 
-  // 小沙彌 3D 模型（兩尊同一套做法）：H200 先用 FLUX3-Klein 把 5475 文宣圖改成 Q 版兩頭身站姿，
-  // 再用 810A TRELLIS.2 生成有貼圖的模型（全身有顏色、雙腳分開）。
+  // 小沙彌 3D 模型（兩尊同一套做法，Allen 選定）：H200 先用 FLUX3-Klein 把 Q 版插畫畫成「公仔商品照」（seed 303），
+  // 再用 Pixal3D 生成有貼圖的模型（2048 貼圖、約 2 萬面）。原檔約 10 MB，用 scripts/slim_glb.py 精簡成約 1.1 MB：
+  // 只留顏色貼圖（JPEG），金屬度、法線貼圖、切線都拿掉（網頁本來就不用）。
   // （試過正面再疊 Q 版原圖投影，但 TRELLIS 形狀和原圖比例不完全一樣，手和臉會出現雙重影像，所以只用模型自己的貼圖。）
   // 走路：沒有骨架，直接改頂點（見 chibiPose）。模型 3.7～4 MB，進入散步模式才載入，載好前先用程式拼的簡易版。
   const CHIBI = {
-    compassion: { glb: 'data/novice_compassion.glb', box: [268, 756, 116, 926], neck: 470, hem: 850, foot: 868 },
-    wisdom: { glb: 'data/novice_wisdom.glb', box: [224, 800, 46, 980], neck: 440, hem: 900, foot: 915, warmSkin: true, smoothHead: 4 },
+    compassion: { glb: 'data/novice_compassion.glb', box: [240, 786, 46, 976], neck: 430, hem: 885, foot: 900 },
+    wisdom: { glb: 'data/novice_wisdom.glb', box: [232, 792, 48, 978], neck: 420, hem: 890, foot: 905 },
   };
   // TRELLIS 的膚色有時偏橘（智慧版），把貼圖裡偏橘的皮膚拉回原圖的淡膚色，保留明暗
   function calmSkin(tex) {
