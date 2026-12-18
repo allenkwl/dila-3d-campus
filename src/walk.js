@@ -250,74 +250,113 @@ export function createWalk(ctx) {
   }
 
   // ---------- 人物 ----------
-  // 人偶：校長（西裝、白襯衫、藍色斜紋領帶）；臉是校長照片轉成的卡通貼圖，貼在頭部正面
+  // 人偶：大願興學小沙彌（2007 年「5475 大願興學」結緣撲滿的造型，見大願·校史館 5475 專案）
+  //   智慧小沙彌：雙手捧書誦讀、嘴巴圓圓張開；慈悲小沙彌：雙手合掌、閉眼微笑。兩款可切換。
+  //   Q 版小孩比例（約 1.1 公尺、頭大），光頭圓臉、灰色海青寬袖、下襬成鐘形只露出鞋尖。
   const lam = (c) => new THREE.MeshLambertMaterial({ color: c });
-  const skin = lam('#eba67c'), hair = lam('#1f1d1c'), suit = lam('#3a3e46'), pants = lam('#33363d'), shoe = lam('#1c1a19'), white = lam('#f2f1ee');
-  const tie = (() => {   // 藍底白色斜紋領帶
-    const cv = document.createElement('canvas'); cv.width = cv.height = 64;
-    const g = cv.getContext('2d');
-    g.fillStyle = '#2b4a86'; g.fillRect(0, 0, 64, 64);
-    g.strokeStyle = '#c9d3e6'; g.lineWidth = 4;
-    for (let k = -64; k < 128; k += 16) { g.beginPath(); g.moveTo(k, 64); g.lineTo(k + 64, 0); g.stroke(); }
-    const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(1, 4);
-    return new THREE.MeshLambertMaterial({ map: t });
-  })();
+  const SKIN = '#f4cdb0';
+  const skin = lam(SKIN), robe = lam('#7d8483'), robeDark = lam('#676d6c'), inner = lam('#eeece6'), shoe = lam('#4b4743');
   const hero = new THREE.Group();
   const part = (geo, mat, x, y, z, parent = hero) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; parent.add(m); return m; };
-  const limb = (x, y, len, r, mat, footMat) => {
-    const pivot = new THREE.Group();
-    pivot.position.set(x, y, 0);
-    part(new THREE.CapsuleGeometry(r, len - 2 * r, 4, 8), mat, 0, -len / 2, 0, pivot);
-    if (footMat) part(new THREE.BoxGeometry(0.11, 0.07, 0.26), footMat, 0, -len + 0.01, 0.05, pivot);
-    hero.add(pivot);
-    return pivot;
-  };
-  const legL = limb(-0.1, 0.86, 0.84, 0.078, pants, shoe), legR = limb(0.1, 0.86, 0.84, 0.078, pants, shoe);
-  part(new THREE.CapsuleGeometry(0.18, 0.36, 4, 12), suit, 0, 1.16, 0).scale.set(1, 1, 0.74);
-  part(new THREE.BoxGeometry(0.1, 0.2, 0.02), white, 0, 1.36, 0.125).rotation.x = -0.12;     // 襯衫領口
-  part(new THREE.BoxGeometry(0.045, 0.26, 0.02), tie, 0, 1.25, 0.14).rotation.x = -0.08;        // 領帶
-  part(new THREE.BoxGeometry(0.06, 0.04, 0.025), tie, 0, 1.39, 0.137);                           // 領結
-  const armL = limb(-0.26, 1.43, 0.62, 0.06, suit), armR = limb(0.26, 1.43, 0.62, 0.06, suit);
-  for (const a of [armL, armR]) { part(new THREE.CylinderGeometry(0.05, 0.05, 0.03, 8), white, 0, -0.6, 0, a); part(new THREE.SphereGeometry(0.05, 8, 6), skin, 0, -0.65, 0, a); }
-  part(new THREE.CylinderGeometry(0.05, 0.06, 0.08, 8), skin, 0, 1.52, 0);
-  // 頭：蛋形（前後扁、下巴收）。卡通頭像用「正面投影」貼上：從正前方投過去，正面看比例和原圖一樣；
-  // 圖的背景已去掉，透出底下的頭（頭頂、後腦是頭髮色，其他是膚色），側面自然接上。
-  const RX = 0.125, RY = 0.157, RZ = 0.135;
-  const IMG = { cx: 255, cy: 216, hw: 170, hh: 208.5, size: 512 };   // 圖上頭部中心與半寬、半高（像素，含耳朵、頭頂到下巴）
-  const hairC = new THREE.Color('#2c2724'), skinC = new THREE.Color('#eba67c'), tmpHC = new THREE.Color();
-  function eggGeo(k) {
-    const g = new THREE.SphereGeometry(1, 48, 36), p = g.attributes.position;
-    const col = new Float32Array(p.count * 4), uv = g.attributes.uv;
-    for (let i = 0; i < p.count; i++) {
-      let x = p.getX(i), y = p.getY(i), z = p.getZ(i);
-      const jaw = y < 0 ? 1 - 0.3 * y * y : 1;
-      x *= RX * jaw * k; y *= RY * k; z *= RZ * (y < 0 ? 1 - 0.15 * (y / RY) ** 2 : 1) * k;
-      p.setXYZ(i, x, y, z);
-      uv.setXY(i, (IMG.cx + (x / RX) * IMG.hw) / IMG.size, 1 - (IMG.cy - (y / RY) * IMG.hh) / IMG.size);
-      const line = RY * (0.28 - 0.85 * Math.max(0, -z / RZ));   // 髮線：前額高、往後腦逐漸壓低
-      tmpHC.copy(skinC).lerp(hairC, THREE.MathUtils.smoothstep(y, line - 0.012, line + 0.012)).toArray(col, i * 4);
-      col[i * 4 + 3] = THREE.MathUtils.clamp((z / RZ + 0.3) / 0.5, 0, 1);   // 貼圖往側面漸淡（底下的頭只用 RGB）
+
+  // 臉：畫在等距圓柱展開的貼圖上（球的正前方＝貼圖 u 0.25），光頭本來就是球，正面側面都不變形
+  function faceTexture(kind) {
+    const W = 1024, H = 512, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+    const g = cv.getContext('2d');
+    g.fillStyle = SKIN; g.fillRect(0, 0, W, H);
+    const cx = W * 0.25, ey = H * 0.55, gap = 70;   // 眼睛在赤道略下
+    // 腮紅
+    for (const sx of [-1, 1]) {
+      const gr = g.createRadialGradient(cx + sx * 92, ey + 58, 4, cx + sx * 92, ey + 58, 46);
+      gr.addColorStop(0, 'rgba(240,140,130,0.55)'); gr.addColorStop(1, 'rgba(240,140,130,0)');
+      g.fillStyle = gr; g.fillRect(cx + sx * 92 - 50, ey + 8, 100, 100);
     }
-    g.setAttribute('color', new THREE.BufferAttribute(col, 4));
-    g.computeVertexNormals();
-    return g;
+    g.strokeStyle = '#4a3a33'; g.lineCap = 'round';
+    // 淡淡的眉毛
+    g.lineWidth = 4; g.globalAlpha = 0.55;
+    for (const sx of [-1, 1]) { g.beginPath(); g.moveTo(cx + sx * (gap - 26), ey - 40); g.quadraticCurveTo(cx + sx * gap, ey - 50, cx + sx * (gap + 26), ey - 42); g.stroke(); }
+    g.globalAlpha = 1;
+    if (kind === 'wisdom') {
+      // 半閉的眼（下垂眼瞼＋一點眼珠），嘴巴圓圓在誦讀
+      for (const sx of [-1, 1]) {
+        g.fillStyle = '#3b2c26';
+        g.beginPath(); g.ellipse(cx + sx * gap, ey + 4, 19, 10, 0, 0, Math.PI); g.fill();
+        g.lineWidth = 7; g.beginPath(); g.moveTo(cx + sx * gap - 30, ey + 3); g.quadraticCurveTo(cx + sx * gap, ey - 7, cx + sx * gap + 30, ey + 3); g.stroke();
+      }
+      g.fillStyle = '#b5524d'; g.beginPath(); g.ellipse(cx, ey + 82, 22, 27, 0, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#7d2f2d'; g.beginPath(); g.ellipse(cx, ey + 86, 13, 17, 0, 0, Math.PI * 2); g.fill();
+    } else {
+      // 閉眼（彎彎的線）、微笑
+      g.lineWidth = 7;
+      for (const sx of [-1, 1]) { g.beginPath(); g.moveTo(cx + sx * gap - 28, ey); g.quadraticCurveTo(cx + sx * gap, ey + 17, cx + sx * gap + 28, ey); g.stroke(); }
+      g.strokeStyle = '#a3524b'; g.lineWidth = 5;
+      g.beginPath(); g.moveTo(cx - 16, ey + 76); g.quadraticCurveTo(cx, ey + 88, cx + 16, ey + 76); g.stroke();
+    }
+    // 小鼻子
+    g.strokeStyle = 'rgba(160,100,80,0.6)'; g.lineWidth = 3;
+    g.beginPath(); g.arc(cx, ey + 40, 7, 0.2 * Math.PI, 0.8 * Math.PI); g.stroke();
+    const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+    return new THREE.MeshLambertMaterial({ map: t });
   }
-  const headG = new THREE.Group();
-  headG.position.set(0, 1.68, 0.01);
-  hero.add(headG);
-  part(eggGeo(1), new THREE.MeshLambertMaterial({ vertexColors: true }), 0, 0, 0, headG);
-  const faceGeo = (() => {   // 只留前半（z > -0.3），給貼圖用
-    const g = eggGeo(1.006), p = g.attributes.position, src = g.index.array, keep = [];
-    const c = g.attributes.color;
-    for (let i = 0; i < c.count; i++) c.setXYZ(i, 1, 1, 1);   // 貼圖保持原色，只留漸淡的 alpha
-    for (let t = 0; t < src.length; t += 3) if ([0, 1, 2].every((q) => p.getZ(src[t + q]) > -0.3 * RZ)) keep.push(src[t], src[t + 1], src[t + 2]);
-    g.setIndex(keep);
-    return g;
-  })();
-  const faceMat = new THREE.MeshLambertMaterial({ color: '#ffffff', transparent: true, alphaTest: 0.02, vertexColors: true, depthWrite: false });
-  const face = part(faceGeo, faceMat, 0, 0, 0, headG);
-  face.visible = false;
-  new THREE.TextureLoader().load(ctx.withV('data/avatar_face.png'), (t) => { t.colorSpace = THREE.SRGBColorSpace; faceMat.map = t; faceMat.needsUpdate = true; face.visible = true; });
+
+  function makeNovice(kind) {
+    const n = new THREE.Group();
+    // 袍子：鐘形下襬（旋轉體），肩窄、下襬寬
+    const prof = [[0.0, 0.05], [0.27, 0.05], [0.29, 0.1], [0.27, 0.22], [0.23, 0.38], [0.2, 0.5], [0.17, 0.58], [0.1, 0.63], [0.0, 0.64]].map(([r, y]) => new THREE.Vector2(r, y));
+    const body = part(new THREE.LatheGeometry(prof, 32), robe, 0, 0, 0, n);
+    body.scale.z = 0.88;
+    // 交領：白色內領＋深一點的外領（左襟壓右襟）
+    part(new THREE.TorusGeometry(0.1, 0.022, 6, 20, Math.PI), inner, 0, 0.6, 0.02, n).rotation.set(Math.PI / 2 - 0.25, 0, Math.PI);
+    const lap = part(new THREE.BoxGeometry(0.04, 0.3, 0.02), robeDark, 0.03, 0.46, 0.175, n);
+    lap.rotation.set(-0.35, 0, -0.45);
+    // 鞋尖：走路時前後動
+    const feet = [-1, 1].map((sx) => {
+      const f = new THREE.Group(); f.position.set(sx * 0.08, 0.04, 0.12); n.add(f);
+      part(new THREE.SphereGeometry(0.055, 10, 8), shoe, 0, 0, 0.05, f).scale.set(1, 0.55, 1.5);
+      return f;
+    });
+    // 頭：大大的圓光頭、兩側小耳朵
+    const head = new THREE.Group(); head.position.set(0, 0.86, 0.01); n.add(head);
+    part(new THREE.SphereGeometry(0.24, 40, 28), faceTexture(kind), 0, 0, 0, head).scale.set(1.04, 0.97, 0.98);
+    for (const sx of [-1, 1]) part(new THREE.SphereGeometry(0.05, 10, 8), skin, sx * 0.245, -0.02, 0.0, head).scale.set(0.5, 1, 0.8);
+    part(new THREE.CylinderGeometry(0.07, 0.08, 0.06, 12), skin, 0, 0.635, 0, n);   // 脖子
+    // 寬袖手臂：從肩膀往前收到胸前
+    const sleeve = (sx, toX, toY, toZ) => {
+      const from = new THREE.Vector3(sx * 0.17, 0.56, 0.0), to = new THREE.Vector3(toX, toY, toZ);
+      const len = from.distanceTo(to), m = part(new THREE.CylinderGeometry(0.055, 0.085, len, 12), robe, 0, 0, 0, n);
+      m.position.copy(from).lerp(to, 0.5);
+      m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), from.clone().sub(to).normalize());
+      return to;
+    };
+    const props = new THREE.Group(); n.add(props);   // 手與手上的東西（走路時微微上下）
+    if (kind === 'wisdom') {
+      // 雙手捧著打開的書，舉在胸前
+      sleeve(-1, -0.1, 0.47, 0.21); sleeve(1, 0.1, 0.47, 0.21);
+      for (const sx of [-1, 1]) part(new THREE.SphereGeometry(0.045, 10, 8), skin, sx * 0.09, 0.46, 0.26, props).scale.set(1, 0.8, 1.2);
+      const book = new THREE.Group(); book.position.set(0, 0.53, 0.29); book.rotation.x = -1.0; props.add(book);
+      const cover = lam('#9b6b3f'), page = lam('#f5eedc');
+      for (const sx of [-1, 1]) {
+        const half = new THREE.Group(); half.rotation.y = sx * 0.32; book.add(half);
+        part(new THREE.BoxGeometry(0.13, 0.008, 0.17), cover, sx * 0.065, -0.006, 0, half);
+        part(new THREE.BoxGeometry(0.12, 0.016, 0.16), page, sx * 0.062, 0.006, 0, half);
+      }
+    } else {
+      // 雙手合掌在胸前，指尖朝上
+      sleeve(-1, -0.035, 0.44, 0.2); sleeve(1, 0.035, 0.44, 0.2);
+      for (const sx of [-1, 1]) {   // 手掌：扁圓、指尖收攏
+        const palm = part(new THREE.CapsuleGeometry(0.032, 0.06, 4, 10), skin, sx * 0.017, 0.51, 0.235, props);
+        palm.scale.set(0.55, 1, 1.15); palm.rotation.set(-0.15, 0, -sx * 0.06);
+      }
+    }
+    n.userData = { feet, body, props, head };
+    hero.add(n);
+    return n;
+  }
+  const novices = { wisdom: makeNovice('wisdom'), compassion: makeNovice('compassion') };
+  const NOVICE_NAME = { wisdom: '智慧小沙彌', compassion: '慈悲小沙彌' };
+  let novice = localStorage.getItem('campus3d.novice') === 'compassion' ? 'compassion' : 'wisdom';
+  const showNovice = () => { for (const [k, n] of Object.entries(novices)) n.visible = k === novice; };
+  showNovice();
   hero.visible = false;
   scene.add(hero);
 
@@ -674,14 +713,24 @@ export function createWalk(ctx) {
   const coarse = matchMedia('(pointer: coarse)').matches;
   hud.innerHTML = `
     <div class="walk-bar">
-      <span class="walk-tip">${coarse ? '左下搖桿走路・拖曳畫面環顧（往上拖抬頭看天）・點地面走過去' : 'WASD／方向鍵走・Shift 跑・拖曳或雙指滑動環顧（往上拖抬頭看天）・R F 抬頭低頭・點地面走過去'}</span>
+      <span class="walk-tip">${coarse ? '左下搖桿走路・拖曳畫面環顧（往上拖抬頭看天）・點地面走過去' : 'WASD／方向鍵走・Shift 跑・V 換小沙彌・拖曳或雙指滑動環顧（往上拖抬頭看天）・R F 抬頭低頭・點地面走過去'}</span>
       <button class="walk-trail" hidden>沿步道走</button>
+      <button class="walk-novice" title="切換智慧／慈悲小沙彌（V）"></button>
       <button class="walk-exit">結束散步${coarse ? '' : '（Esc）'}</button>
     </div>
     <button class="walk-near" hidden></button>
     <div class="walk-joy" ${coarse ? '' : 'hidden'}><div class="walk-knob"></div></div>`;
   hud.hidden = true;
   mapEl.append(hud);
+  const noviceBtn = hud.querySelector('.walk-novice');
+  const setNoviceBtn = () => { noviceBtn.textContent = novice === 'wisdom' ? '📖 智慧小沙彌' : '🙏 慈悲小沙彌'; };
+  const toggleNovice = () => {
+    novice = novice === 'wisdom' ? 'compassion' : 'wisdom';
+    try { localStorage.setItem('campus3d.novice', novice); } catch {}
+    showNovice(); setNoviceBtn();
+  };
+  setNoviceBtn();
+  noviceBtn.addEventListener('click', toggleNovice);
   const nearBtn = hud.querySelector('.walk-near'), trailBtn = hud.querySelector('.walk-trail'), tip = hud.querySelector('.walk-tip');
   const marker = new THREE.Mesh(new THREE.RingGeometry(0.35, 0.5, 28), new THREE.MeshBasicMaterial({ color: '#ff8a2a', transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide }));
   marker.rotation.x = -Math.PI / 2;
@@ -839,6 +888,7 @@ export function createWalk(ctx) {
     if (e.code === 'Escape') { exit(); e.stopImmediatePropagation(); return; }
     if (e.code === 'Enter' && nearPlace) { openModal(nearPlace.id); e.preventDefault(); return; }
     if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') keys.add('run');
+    else if (e.code === 'KeyV') toggleNovice();
     else if (e.code === 'KeyQ') { yaw += 0.12; lastUser = performance.now(); }
     else if (e.code === 'KeyE') { yaw -= 0.12; lastUser = performance.now(); }
     else if (e.code === 'KeyR' || e.code === 'PageUp') { pitch = Math.max(PITCH_MIN, pitch - 0.1); lastUser = performance.now(); }
@@ -961,10 +1011,14 @@ export function createWalk(ctx) {
     }
     phase += dt * speed * 2.6;
     const amp = Math.min(1, speed / WALK) * (speed > RUN * 0.7 ? 0.95 : 0.6);
-    legL.rotation.x = Math.sin(phase) * amp; legR.rotation.x = -Math.sin(phase) * amp;
-    armL.rotation.x = -Math.sin(phase) * amp * 0.8; armR.rotation.x = Math.sin(phase) * amp * 0.8;
-    armL.rotation.z = 0.08; armR.rotation.z = -0.08;
-    hero.position.set(pos.x, pos.y + Math.abs(Math.cos(phase)) * 0.04 * amp, pos.z);
+    {   // 小沙彌走路：鞋尖前後、袍子左右擺、手上的書或合掌跟著輕輕上下
+      const u = novices[novice].userData;
+      u.feet[0].position.z = 0.12 + Math.sin(phase) * 0.07 * amp; u.feet[1].position.z = 0.12 - Math.sin(phase) * 0.07 * amp;
+      u.body.rotation.z = Math.sin(phase) * 0.05 * amp;
+      u.props.position.y = Math.abs(Math.sin(phase)) * 0.012 * amp;
+      u.head.rotation.z = Math.sin(phase) * 0.04 * amp;
+    }
+    hero.position.set(pos.x, pos.y + Math.abs(Math.cos(phase)) * 0.035 * amp, pos.z);
     hero.rotation.y = heading;
     // 跟著走路時，鏡頭慢慢轉到人物背後（使用者剛轉過視角就先不動）
     if (speed > 0.5 && now - lastUser > 2500 && (path || joy.on || keys.size)) {
@@ -973,7 +1027,7 @@ export function createWalk(ctx) {
       if (path || Math.abs(d) < 2.2) yaw += d * (1 - Math.exp(-dt * (path ? 1.6 : 0.6)));
     }
     // 鏡頭：在人物後上方，被建物擋住就拉近
-    camTgt.set(pos.x, pos.y + 1.45, pos.z);
+    camTgt.set(pos.x, pos.y + 0.85, pos.z);   // 小沙彌約 1.1 公尺高，鏡頭看頭部高度
     let dd = dist;
     const cp = Math.max(pitch, CAM_LOW), lookUp = Math.max(0, CAM_LOW - pitch);
     const ox = Math.sin(yaw) * Math.cos(cp), oy = Math.sin(cp), oz = Math.cos(yaw) * Math.cos(cp);
