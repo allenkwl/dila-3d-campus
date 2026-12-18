@@ -387,6 +387,10 @@ export function createWalk(ctx) {
     return out;
   }
   const chibiState = {};
+  // 場景是暖黃太陽＋暗橄欖地色，背光面會掉到貼圖亮度四成多、又被染成橘棕（Allen：像猴子）。用貼圖自發光補暗部，保留受光明暗
+  const NOVICE_GLOW = 0.55;
+  // Pixal3D 貼圖的膚色本身比公仔照深、偏黃（約 193/156/114 vs 211/172/139），再被暖陽染橘；用偏冷偏亮的色調抵銷
+  const NOVICE_TINT = new THREE.Color().setRGB(1.0, 1.04, 1.22);
   // 頭部網格平滑（TRELLIS 有時在光頭上生出顆粒）：同位置的頂點（貼圖接縫）當成同一點，鄰點平均 n 輪
   function smoothAbove(g, y0, n) {
     const p = g.attributes.position, idx = g.index.array, key = new Map(), grp = new Int32Array(p.count);
@@ -435,7 +439,7 @@ export function createWalk(ctx) {
       p.setUsage(THREE.DynamicDrawUsage);
       // 只用模型的顏色貼圖：不用金屬度（沒有環境貼圖時會變黑），也不用法線貼圖（光頭會出現顆粒、像螺髮）
       const map = cfg.warmSkin && sm.map ? calmSkin(sm.map) : sm.map;
-      const base = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ map, side: THREE.DoubleSide }));
+      const base = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ map, color: NOVICE_TINT, emissive: NOVICE_TINT, emissiveMap: map, emissiveIntensity: NOVICE_GLOW, side: THREE.DoubleSide }));
       base.castShadow = true; base.frustumCulled = false;   // 頂點會動，包圍球不更新
       const n = novices[kind];
       for (const ch of [...n.children]) n.remove(ch);
