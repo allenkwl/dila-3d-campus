@@ -186,3 +186,9 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink);
 .walk-jump { position: absolute; right: 22px; bottom: 120px; z-index: 3; width: 76px; height: 76px; border-radius: 50%;
   border: 1px solid rgba(255,255,255,.5); background: rgba(40,40,40,.35); color: #fff; font-size: 20px; touch-action: none; }
 .walk-jump[hidden] { display: none; }
+
+/* 服務台嵌入原本的賴伯瑞（Chatling）：有它就藏起內建問答 */
+.lib-chat-chtl { display: none; }
+.lib-chat.chtl .lib-chat-chtl { display: block; height: min(560px, 62vh); }
+.lib-chat.chtl .lib-chat-chtl iframe { width: 100% !important; height: 100% !important; min-height: 0 !important; border: 0; }
+.lib-chat.chtl .lib-chat-log, .lib-chat.chtl .lib-chat-form { display: none; }

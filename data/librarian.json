@@ -1,5 +1,7 @@
 {
   "_說明": "服務台「問賴伯瑞」的後端。endpoint 留空＝用館內簡介回答。H200 申請好對外 HTTPS 網域後填入，例如 {\"type\":\"openai\",\"endpoint\":\"https://…/v1/chat/completions\",\"model\":\"qwen3.8-27b\"}",
+  "chatling": "1865941281",
+  "_chatling說明": "原本圖書館網站上的賴伯瑞（Chatling.ai 機器人 ID）。有填就在服務台嵌入它；載不起來才改用下面的 endpoint 或館內簡介。留空＝不用 Chatling。",
   "type": "openai",
   "endpoint": "",
   "model": "qwen3.8-27b"

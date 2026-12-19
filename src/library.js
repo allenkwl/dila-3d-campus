@@ -620,6 +620,8 @@ async function loadCfg(withV) {
   try { const s = localStorage.getItem('campus3d.librarian'); if (s) return JSON.parse(s); } catch {}
   return fetch(withV('data/librarian.json')).then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
 }
+/** 服務台用：讀 librarian.json（有 chatling 就嵌原本的賴伯瑞） */
+export function librarianConfig(withV) { return Promise.resolve(cfg ??= loadCfg(withV)); }
 let kb = '';
 async function knowledge(withV) {
   if (kb) return kb;
@@ -629,7 +631,7 @@ async function knowledge(withV) {
   return kb;
 }
 export async function askLibrarian(question, history, withV) {
-  if (!cfg) cfg = await loadCfg(withV);
+  cfg = await (cfg ?? loadCfg(withV));
   if (cfg.endpoint) {
     try {
       if (cfg.type === 'openai') {

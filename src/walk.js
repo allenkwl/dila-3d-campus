@@ -1009,6 +1009,7 @@ export function createWalk(ctx) {
   chat.innerHTML = `
     <div class="lib-chat-head"><span class="lib-chat-face">📚</span><b>賴伯瑞</b><span class="lib-chat-role">圖書館・服務台</span><button class="lib-chat-x" title="關閉（Esc）">✕</button></div>
     <div class="lib-chat-log"></div>
+    <div id="chtl-inline-bot" class="lib-chat-chtl"></div>
     <form class="lib-chat-form"><input placeholder="想問什麼？例如：心經影壁是什麼？" maxlength="300"><button>問</button></form>`;
   mapEl.append(chat);
   const chatLog = chat.querySelector('.lib-chat-log'), chatIn = chat.querySelector('input');
@@ -1021,9 +1022,29 @@ export function createWalk(ctx) {
     chatLog.scrollTop = chatLog.scrollHeight;
     return p;
   };
+  // 原本圖書館網站上的賴伯瑞（Chatling.ai）：data/librarian.json 填了 chatling 就嵌在服務台；10 秒載不出來改用內建問答
+  let chtl = null;   // null 還沒試、'loading'、'ok'、'fail'
+  const chtlBox = chat.querySelector('#chtl-inline-bot');
+  function loadChatling(id) {
+    chtl = 'loading'; chat.classList.add('chtl');
+    window.chtlConfig = { chatbotId: id, display: 'page_inline' };
+    const sc = document.createElement('script');
+    sc.async = true; sc.id = 'chatling-embed-script'; sc.dataset.id = id; sc.src = 'https://chatling.ai/js/embed.js';
+    sc.onerror = () => { chtl = 'fail'; };
+    document.body.append(sc);
+    const t0 = performance.now();
+    const check = () => {
+      if (chtlBox.querySelector('iframe')) { chtl = 'ok'; return; }
+      if (chtl === 'fail' || performance.now() - t0 > 10000) { chtl = 'fail'; chat.classList.remove('chtl'); if (!chat.hidden) setTimeout(() => chatIn.focus(), 50); return; }
+      setTimeout(check, 300);
+    };
+    check();
+  }
   function openChat() {
     if (!chat.hidden) return;
     chat.hidden = false; keys.clear(); vel.set(0, 0); path = null;
+    if (chtl === null) ctx.libMod.librarianConfig?.(ctx.withV).then((c) => { if (c?.chatling) loadChatling(String(c.chatling)); else chtl = 'fail'; });
+    if (chtl === 'ok' || chtl === 'loading') return;
     if (!chatLog.children.length) say('bot', `${AVATAR_LABEL[novice].replace(/^\S+\s/, '')}你好！我是館員賴伯瑞，有什麼想問圖書館的嗎？`);
     setTimeout(() => chatIn.focus(), 50);
   }
