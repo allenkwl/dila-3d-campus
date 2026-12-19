@@ -978,7 +978,7 @@ export function createWalk(ctx) {
       hero.rotation.y = heading;
       intro = null;
       tip.dataset.out = tip.textContent;
-      tip.textContent = '圖書資訊館・走到左邊服務台可以問賴伯瑞・往回走出大門回到戶外';
+      tip.textContent = '圖書館・走到左邊服務台可以問賴伯瑞・往回走出大門回到戶外';
       nearPlace = null; nearAction = null; nearBtn.hidden = true; trailBtn.hidden = true;
     });
   }
@@ -1004,7 +1004,7 @@ export function createWalk(ctx) {
   chat.className = 'lib-chat';
   chat.hidden = true;
   chat.innerHTML = `
-    <div class="lib-chat-head"><span class="lib-chat-face">📚</span><b>賴伯瑞</b><span class="lib-chat-role">圖書資訊館・服務台</span><button class="lib-chat-x" title="關閉（Esc）">✕</button></div>
+    <div class="lib-chat-head"><span class="lib-chat-face">📚</span><b>賴伯瑞</b><span class="lib-chat-role">圖書館・服務台</span><button class="lib-chat-x" title="關閉（Esc）">✕</button></div>
     <div class="lib-chat-log"></div>
     <form class="lib-chat-form"><input placeholder="想問什麼？例如：心經影壁是什麼？" maxlength="300"><button>問</button></form>`;
   mapEl.append(chat);

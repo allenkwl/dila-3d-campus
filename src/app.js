@@ -795,9 +795,12 @@ const places = data.places.map((p) => {
   labelsEl.append(el);
   return { ...p, el, pos: new THREE.Vector3(p.x, p.y + 2, p.z) };
 });
+// 散步模式可以走進去的景點：列表裡換顏色、排在分類最上面（之後人事、學務、教務等處室做好再加進來）
+const ENTERABLE = new Set(['library']);
+for (const p of places) if (ENTERABLE.has(p.id)) p.el.classList.add('enter');
 const listEl = $('#list');
 for (const group of Object.keys(GROUP_COLORS)) {
-  const items = places.filter((p) => p.group === group);
+  const items = places.filter((p) => p.group === group).sort((a, b) => ENTERABLE.has(b.id) - ENTERABLE.has(a.id));
   if (!items.length) continue;
   const h = document.createElement('h3');
   h.innerHTML = `<i style="background:${GROUP_COLORS[group]}"></i>${group}`;
@@ -805,6 +808,7 @@ for (const group of Object.keys(GROUP_COLORS)) {
   for (const p of items) {
     const btn = document.createElement('button');
     btn.textContent = p.name;
+    if (ENTERABLE.has(p.id)) { btn.classList.add('enter'); btn.insertAdjacentHTML('beforeend', '<span class="enter-tag">可進入</span>'); }
     btn.addEventListener('click', () => select(p.id));
     p.btn = btn;
     listEl.append(btn);
