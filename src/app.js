@@ -61,6 +61,7 @@ function groundY(x, z) {
   const c = Math.floor(u), r = Math.floor(v), fu = u - c, fv = v - r;
   return hAt(c, r) * (1 - fu) * (1 - fv) + hAt(c + 1, r) * fu * (1 - fv) + hAt(c, r + 1) * (1 - fu) * fv + hAt(c + 1, r + 1) * fu * fv;
 }
+libMod.moveBanyans(data, groundY);   // 七棵雀榕往馬路移，讓出圖資館門前石階
 const terrainGeo = (() => {
   const { nx, nz, step, x0, z0 } = G;
   const O = data.ortho;
@@ -484,7 +485,7 @@ for (const x of data.extras || []) {
 }
 
 // 圖書資訊館：弧形大門、雨庇、石階、招牌
-const libraryEntrance = libMod.makeLibraryEntrance(groundY);
+const libraryEntrance = libMod.makeLibraryEntrance(groundY, data);
 extraGroup.add(libraryEntrance.group);
 
 /** 圓通海印隧道：兩端擋土牆開圓拱洞口（白色拱圈、題字匾），中間半圓筒。path 兩點為兩端洞口。 */

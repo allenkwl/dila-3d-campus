@@ -173,6 +173,8 @@ export function createWalk(ctx) {
   // 人物半徑 0.3 公尺：中心與四邊都要能站
   function canMove(x0, z0, x1, z1) {
     for (const [ox, oz] of [[0, 0], [0.3, 0], [-0.3, 0], [0, 0.3], [0, -0.3]]) if (!canStand(x1 + ox, z1 + oz)) return false;
+    // 圖資館門前平台、石階、水泥路：只能從階梯或路面上下，不能從邊緣一步跨上去
+    if (LE && (LE.heightAt(x0, z0) != null || LE.heightAt(x1, z1) != null)) return Math.abs(walkY(x1, z1) - walkY(x0, z0)) < 0.6;
     if (special(x0, z0) || special(x1, z1)) {
       if (x0 === x1 && z0 === z1) return true;
       return Math.abs(walkY(x1, z1) - walkY(x0, z0)) < 1.2;   // 只能從橋頭／隧道口進出，不會從橋下一步跳上橋面
@@ -1248,8 +1250,8 @@ export function createWalk(ctx) {
       const ray = new THREE.Raycaster();
       ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), camera);
       if (roomScene) {   // 館內：直接朝點的位置走（碰到東西就停）
-        const hit = ray.intersectObject(room.floor, false)[0];
-        if (hit) { path = [[hit.point.x, hit.point.z]]; pathLabel = ''; marker.position.set(hit.point.x, 0.03, hit.point.z); marker.visible = true; }
+        const hit = ray.intersectObjects(room.picks, false)[0];
+        if (hit) { path = [[hit.point.x, hit.point.z]]; pathLabel = ''; marker.position.set(hit.point.x, hit.point.y + 0.03, hit.point.z); marker.visible = true; }
       } else {
         const hit = ray.intersectObjects(ctx.pickTargets(), false)[0];
         if (hit) goTo(hit.point.x, hit.point.z);
@@ -1315,7 +1317,7 @@ export function createWalk(ctx) {
     vel.x += (ix * sp - vel.x) * k; vel.y += (iz * sp - vel.y) * k;
     const nx = pos.x + vel.x * dt, nz = pos.z + vel.y * dt;
     let moved = 0;
-    const mv = roomScene ? room.canMove : canMove;
+    const mv = roomScene ? (a, b, c, d) => room.canMove(a, b, c, d, pos.y) : canMove;
     if (!chat.hidden) vel.set(0, 0);
     else if (mv(pos.x, pos.z, nx, nz)) { moved = Math.hypot(nx - pos.x, nz - pos.z); pos.x = nx; pos.z = nz; }
     else if (mv(pos.x, pos.z, nx, pos.z)) { moved = Math.abs(nx - pos.x); pos.x = nx; vel.y *= 0.5; }
@@ -1331,7 +1333,7 @@ export function createWalk(ctx) {
       if (d > 3) doorLock = false;
       if (d < 1.6 && !doorLock && moved > 0) { doorLock = true; enterRoom(); }
     }
-    const gy = roomScene ? 0 : walkY(pos.x, pos.z);
+    const gy = roomScene ? room.heightAt(pos.x, pos.z, pos.y) : walkY(pos.x, pos.z);
     pos.y += (gy - pos.y) * (1 - Math.exp(-dt * 18));
     // 轉身、擺手擺腳
     const speed = moved / Math.max(dt, 1e-4);
@@ -1376,7 +1378,7 @@ export function createWalk(ctx) {
       if ((code >= BLD && y < tops[code - BLD] + 0.5) || y < groundY(x, z) + 0.3) { dd = Math.max(1.2, t - 0.5); break; }
     }
     camWant.set(camTgt.x + ox * dd, camTgt.y + oy * dd, camTgt.z + oz * dd);
-    if (roomScene) room.clampCam(camWant);
+    if (roomScene) room.clampCam(camWant, pos.y);
     else camWant.y = Math.max(camWant.y, walkY(camWant.x, camWant.z) + 0.35);
     if (intro) {
       const t = Math.min(1, (now - intro.t0) / 1300), e = t * t * (3 - 2 * t);
@@ -1393,7 +1395,7 @@ export function createWalk(ctx) {
     } else camera.lookAt(controls.target);
     if (roomScene) {   // 館內：只看服務台
       if (marker.visible) marker.rotation.z += dt;
-      const na = room.nearCounter(pos.x, pos.z) ? openChat : null;
+      const na = room.nearCounter(pos.x, pos.z, pos.y) ? openChat : null;
       if (na !== nearAction) {
         nearAction = na;
         nearBtn.hidden = !na;

@@ -11,10 +11,35 @@ export const LIB = {
   cx: -72.69, cz: 61.8, R: 13.1,
   doorA: 53,                   // 大門方位（面向館前雀榕）
   span: [4, 104],              // 雨庇、平台涵蓋的角度
-  canopyR: 19, colR: 18.2, stepW: 0.45, steps: 6, stepH: 0.18,
+  canopyR: 19, colR: 18.2, stepW: 0.4, steps: 4, stepH: 0.15,   // 石階四階，每階 15 公分（小沙彌約 1.1 公尺）
   colA: [9, 23, 37, 69, 83, 97],
+  landing: 3, landingA: 14, pathW: 2.6,   // 石階下的小平台（往外 3 公尺、門軸兩側各 14°）、接到馬路的水泥路寬
 };
 const polar = (a, r) => [LIB.cx + Math.sin(a * DEG) * r, LIB.cz + Math.cos(a * DEG) * r];
+
+/** 七棵雀榕：原本依空拍樹冠推定的位置會長到圖資館石階上，整排往馬路（東南）移 6 公尺（12-19 依 Allen）。 */
+export function moveBanyans(data, groundY) {
+  const dx = 0.94 * 6, dz = 0.33 * 6;
+  for (const x of data.extras || []) if (x.type === 'banyans') {
+    x.pts = x.pts.map(([px, , pz, s]) => [px + dx, groundY(px + dx, pz + dz), pz + dz, s]);
+  }
+  const p = (data.places || []).find((q) => q.id === 'seven-banyans');
+  if (p) { p.x += dx; p.z += dz; }
+}
+
+// 門軸射線與最近的馬路交點（水泥路接過去）
+function roadHit(data, x0, z0, nx, nz) {
+  let best = null;
+  for (const r of data.roads || []) for (let i = 0; i < r.pts.length - 1; i++) {
+    const [ax, az] = r.pts[i], [bx, bz] = r.pts[i + 1];
+    const ex = bx - ax, ez = bz - az, den = nx * ez - nz * ex;
+    if (Math.abs(den) < 1e-6) continue;
+    const t = ((ax - x0) * ez - (az - z0) * ex) / den;   // 沿門軸的距離
+    const u = ((ax - x0) * nz - (az - z0) * nx) / den;   // 在路段上的比例
+    if (t > 0 && t < 45 && u >= -0.05 && u <= 1.05 && (!best || t < best.t)) best = { t, x: x0 + nx * t, z: z0 + nz * t };
+  }
+  return best;
+}
 
 function canvasTex(w, h, draw) {
   const cv = document.createElement('canvas');
@@ -32,7 +57,7 @@ const sector = (r, h, a0, a1, seg = 48) => new THREE.CylinderGeometry(r, r, h, s
 const shell = (r, h, a0, a1, seg = 48) => new THREE.CylinderGeometry(r, r, h, seg, 1, true, a0 * DEG, (a1 - a0) * DEG);
 
 /** 外觀：回傳 group、走路用的高度函式、擋路的柱子、大門位置。 */
-export function makeLibraryEntrance(groundY) {
+export function makeLibraryEntrance(groundY, data = {}) {
   const g = new THREE.Group();
   const [a0, a1] = LIB.span;
   // 平台高度：雨庇下地面最高處再高一點（坡地上，靠館的一側較高）
@@ -52,6 +77,40 @@ export function makeLibraryEntrance(groundY) {
     const top = F - k * LIB.stepH, r = LIB.canopyR + 0.25 + k * LIB.stepW;
     if (top < lo - 0.3) continue;
     g.add(sh(at(new THREE.Mesh(sector(r, top - base, a0 - 2 - k, a1 + 2 + k), k % 2 ? stone2 : stone), (top + base) / 2)));
+  }
+  // 石階下的小平台（同最下一階高度），再接一條水泥路到馬路
+  const stepsR = LIB.canopyR + 0.25 + LIB.steps * LIB.stepW, LR = stepsR + LIB.landing, LY = F - LIB.steps * LIB.stepH;
+  const LA0 = LIB.doorA - LIB.landingA, LA1 = LIB.doorA + LIB.landingA;
+  let lbase = LY;
+  for (let a = LA0; a <= LA1; a += 4) for (let r = stepsR - 1; r <= LR; r += 1) { const [x, z] = polar(a, r); lbase = Math.min(lbase, groundY(x, z)); }
+  lbase -= 1;
+  g.add(sh(at(new THREE.Mesh(sector(LR, LY - lbase, LA0, LA1, 16), lam('#cdc8bd')), (LY + lbase) / 2)));
+  const nx = Math.sin(LIB.doorA * DEG), nz = Math.cos(LIB.doorA * DEG);
+  const [px0, pz0] = polar(LIB.doorA, LR - 0.4);
+  const hit = roadHit(data, px0, pz0, nx, nz);
+  let path = null;
+  if (hit) {
+    const y0 = LY, y1 = groundY(hit.x, hit.z) + 0.25, L = hit.t, hw = LIB.pathW / 2;
+    path = { x0: px0, z0: pz0, nx, nz, L, y0, y1, hw };
+    // 水泥路：頂面＋兩側往下包到地面（坡地上不會懸空）
+    const pos = [], idx = [], ex = -nz, ez = nx, N = Math.max(2, Math.ceil(L));
+    for (let i = 0; i <= N; i++) {
+      const t = i / N, cx = px0 + nx * L * t, cz = pz0 + nz * L * t, y = y0 + (y1 - y0) * t;
+      for (const s of [-1, 1]) {
+        const x = cx + ex * hw * s, z = cz + ez * hw * s;
+        pos.push(x, Math.max(y, groundY(x, z) + 0.06), z, x, Math.min(y, groundY(x, z)) - 0.4, z);
+      }
+    }
+    for (let i = 0; i < N; i++) {
+      const b = i * 4, n = b + 4;   // 每段 4 點：左上、左下、右上、右下
+      idx.push(b, b + 2, n, b + 2, n + 2, n);           // 頂面
+      idx.push(b, n, b + 1, n, n + 1, b + 1);           // 左側
+      idx.push(b + 2, b + 3, n + 2, n + 2, b + 3, n + 3); // 右側
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setIndex(idx); geo.computeVertexNormals();
+    g.add(sh(new THREE.Mesh(geo, lam('#b9b6ae', { side: THREE.DoubleSide }))));
   }
   // 雨庇：半圓形平板，白色，簷口一圈淺灰
   const CY = F + 4.6;
@@ -169,11 +228,17 @@ export function makeLibraryEntrance(groundY) {
   // 平台、石階上的站立高度（區域外回傳 null）
   function heightAt(x, z) {
     const r = Math.hypot(x - LIB.cx, z - LIB.cz);
-    if (r > LIB.canopyR + 0.25 + LIB.steps * LIB.stepW) return null;
-    let a = Math.atan2(x - LIB.cx, z - LIB.cz) / DEG;
-    if (a < a0 - 3 || a > a1 + 3) return null;
-    if (r <= LIB.canopyR + 0.25) return F;
-    return F - Math.ceil((r - LIB.canopyR - 0.25) / LIB.stepW) * LIB.stepH;
+    const a = Math.atan2(x - LIB.cx, z - LIB.cz) / DEG;
+    if (r <= stepsR && a >= a0 - 2 && a <= a1 + 2) {
+      if (r <= LIB.canopyR + 0.25) return F;
+      return F - Math.ceil((r - LIB.canopyR - 0.25) / LIB.stepW) * LIB.stepH;
+    }
+    if (r <= LR && a >= LA0 && a <= LA1) return LY;
+    if (path) {
+      const dx = x - path.x0, dz = z - path.z0, t = dx * path.nx + dz * path.nz, d = Math.abs(-dx * path.nz + dz * path.nx);
+      if (t >= -0.5 && t <= path.L && d <= path.hw) return path.y0 + (path.y1 - path.y0) * Math.max(0, t) / path.L;
+    }
+    return null;
   }
   function setDoorOpen(target, dt) {
     const v = open + (target - open) * (1 - Math.exp(-dt * 6));
@@ -184,7 +249,17 @@ export function makeLibraryEntrance(groundY) {
 
 // ---------- 館內 ----------
 // 座標（公尺）：入口在南牆中央（z＝+5），往北（-z）走進去。
-const ROOM = { x0: -15, x1: 15, z0: -22, z1: 5, h: 5.2 };
+// 官網：「以挑高二樓的圓形大廳為起點」→ 大廳挑高兩層（8.6 公尺），後段（z < -13）是二樓迴廊，
+// 東側一道直跑樓梯上二樓。（網路上找不到館內樓梯照片，位置是依挑高大廳推定的，之後有照片再調。）
+const ROOM = { x0: -15, x1: 15, z0: -22, z1: 5, h: 8.6 };
+const L2 = 4.2, MZ0 = -13;                                  // 二樓樓板高、迴廊前緣
+const ST = { x0: 11.6, x1: 14.4, zb: -2.2, zt: MZ0, n: 28 }; // 樓梯：底端 z＝-2.2，往北爬到迴廊
+ST.rise = L2 / ST.n; ST.tread = (ST.zb - ST.zt) / ST.n;
+function roomHeight(x, z, y) {
+  if (x > ST.x0 && x < ST.x1 && z < ST.zb && z > ST.zt) return Math.min(ST.n, Math.ceil((ST.zb - z) / ST.tread)) * ST.rise;
+  if (z <= MZ0 && y > 2) return L2;
+  return 0;
+}
 
 /** 館內場景：回傳 scene、碰撞、出口與服務台判斷、館員動畫。 */
 export function createLibraryRoom(renderer) {
@@ -205,8 +280,8 @@ export function createLibraryRoom(renderer) {
   scene.add(key, key.target);
   const std = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.7, metalness: 0, ...o });
   const box = (w, h, d, mat, x, y, z, parent = scene) => { const m = sh(new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat)); m.position.set(x, y, z); parent.add(m); return m; };
-  const solids = [];   // 擋路的矩形 [x0, z0, x1, z1]
-  const solid = (x, z, w, d, pad = 0) => solids.push([x - w / 2 - pad, z - d / 2 - pad, x + w / 2 + pad, z + d / 2 + pad]);
+  const solids = [];   // 擋路的矩形 [x0, z0, x1, z1, 樓層]（樓層 0 一樓、1 二樓、沒寫＝兩層都擋）
+  const solid = (x, z, w, d, pad = 0, lv = 0) => solids.push([x - w / 2 - pad, z - d / 2 - pad, x + w / 2 + pad, z + d / 2 + pad, lv]);
   const W = ROOM.x1 - ROOM.x0, D = ROOM.z1 - ROOM.z0, MX = (ROOM.x0 + ROOM.x1) / 2, MZ = (ROOM.z0 + ROOM.z1) / 2;
 
   // 地板：淺色木紋；入口一圈石材
@@ -222,6 +297,19 @@ export function createLibraryRoom(renderer) {
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, D), std('#ffffff', { map: wood, roughness: 0.75 }));
   floor.rotation.x = -Math.PI / 2; floor.position.set(MX, 0, MZ); floor.receiveShadow = true;
   scene.add(floor);
+  const picks = [floor];   // 館內點地板走過去：一樓地板、二樓迴廊
+  // 大廳地坪：灰色拋光石材（照片：心經影壁前的地面）
+  const stoneTex = canvasTex(512, 512, (c, w, h) => {
+    for (let y = 0; y < h; y += 128) for (let x = 0; x < w; x += 128) {
+      c.fillStyle = `hsl(200, 4%, ${44 + Math.random() * 8}%)`; c.fillRect(x, y, 128, 128);
+      for (let k = 0; k < 30; k++) { c.fillStyle = `rgba(255,255,255,${Math.random() * 0.06})`; c.fillRect(x + Math.random() * 128, y + Math.random() * 128, 6 + Math.random() * 30, 1 + Math.random() * 2); }
+      c.strokeStyle = 'rgba(30,30,30,.5)'; c.strokeRect(x + 0.5, y + 0.5, 127, 127);
+    }
+  });
+  stoneTex.wrapS = stoneTex.wrapT = THREE.RepeatWrapping; stoneTex.repeat.set(W / 5, (ROOM.z1 - MZ0) / 5);
+  const hallFloor = new THREE.Mesh(new THREE.PlaneGeometry(W, ROOM.z1 - MZ0), std('#ffffff', { map: stoneTex, roughness: 0.18, metalness: 0.05 }));
+  hallFloor.rotation.x = -Math.PI / 2; hallFloor.position.set(MX, 0.005, (ROOM.z1 + MZ0) / 2); hallFloor.receiveShadow = true;
+  scene.add(hallFloor);
   const mat = new THREE.Mesh(new THREE.PlaneGeometry(6, 3), std('#8a8378', { roughness: 0.9 }));
   mat.rotation.x = -Math.PI / 2; mat.position.set(0, 0.01, 3); mat.receiveShadow = true;
   scene.add(mat);
@@ -247,13 +335,48 @@ export function createLibraryRoom(renderer) {
   const lightM = new THREE.MeshBasicMaterial({ color: '#fffaf0' });
   for (let x = -10; x <= 10; x += 5) for (let z = -18; z <= 2; z += 5) {
     const p = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 1.6), lightM);
-    p.rotation.x = Math.PI / 2; p.position.set(x, ROOM.h - 0.02, z);
+    p.rotation.x = Math.PI / 2; p.position.set(x, (z < MZ0 ? L2 - 0.31 : ROOM.h - 0.02), z);   // 迴廊下的燈裝在二樓樓板底
     scene.add(p);
+    if (z < MZ0) { const q = p.clone(); q.position.y = ROOM.h - 0.02; scene.add(q); }
   }
-  for (const [x, z] of [[-8, -6], [8, -6], [0, -16], [-8, -16], [8, -16], [0, 0]]) {
-    const pl = new THREE.PointLight('#ffe9c8', 4, 12, 1.6);
-    pl.position.set(x, ROOM.h - 0.6, z);
+  for (const [x, y, z] of [[-8, 7.6, -6], [8, 7.6, -6], [0, 7.6, 0], [-8, 3.5, -17], [4, 3.5, -17], [-6, 7.8, -17.5], [6, 7.8, -17.5]]) {
+    const pl = new THREE.PointLight('#ffe9c8', y > 7 ? 7 : 3.5, 14, 1.6);
+    pl.position.set(x, y, z);
     scene.add(pl);
+  }
+  // 二樓迴廊：樓板（木地板）、前緣木飾帶、玻璃欄杆（樓梯口留空）
+  {
+    const slabM = std('#efe9de'), woodM = std('#a8774a', { roughness: 0.5 });
+    const slab = box(W, 0.3, MZ0 - ROOM.z0, slabM, MX, L2 - 0.15, (MZ0 + ROOM.z0) / 2);
+    slab.receiveShadow = true;
+    const top = new THREE.Mesh(new THREE.PlaneGeometry(W, MZ0 - ROOM.z0), std('#ffffff', { map: wood.clone(), roughness: 0.75 }));
+    top.material.map.needsUpdate = true; top.material.map.repeat.set(W / 4, (MZ0 - ROOM.z0) / 4);
+    top.rotation.x = -Math.PI / 2; top.position.set(MX, L2 + 0.005, (MZ0 + ROOM.z0) / 2); top.receiveShadow = true;
+    scene.add(top); picks.push(top);
+    box(W, 0.4, 0.12, woodM, MX, L2 - 0.2, MZ0 + 0.02);
+    const railL = ST.x0 - ROOM.x0;
+    box(railL, 1.0, 0.04, glassM, ROOM.x0 + railL / 2, L2 + 0.55, MZ0 - 0.1);
+    box(railL, 0.08, 0.12, woodM, ROOM.x0 + railL / 2, L2 + 1.08, MZ0 - 0.1);
+    solids.push([ROOM.x0, MZ0 - 0.4, ST.x0, MZ0 + 0.2, 1]);
+    // 樓梯：淺木踏板、白色梯身，西側玻璃扶手
+    const treadM = std('#c49a6c', { roughness: 0.5 }), bodyM = std('#ece6da');
+    for (let i = 1; i <= ST.n; i++) {
+      const y = i * ST.rise, zc = ST.zb - (i - 0.5) * ST.tread;
+      box(ST.x1 - ST.x0, y, ST.tread, bodyM, (ST.x0 + ST.x1) / 2, y / 2, zc);
+      box(ST.x1 - ST.x0, 0.04, ST.tread + 0.02, treadM, (ST.x0 + ST.x1) / 2, y + 0.02, zc);
+    }
+    const len = Math.hypot(ST.zb - ST.zt, L2), ang = Math.atan2(L2, ST.zb - ST.zt);
+    const rail = box(0.04, 1.0, len, glassM, ST.x0 - 0.05, L2 / 2 + 0.55, (ST.zb + ST.zt) / 2);
+    rail.rotation.x = ang;
+    const hand = box(0.1, 0.08, len, woodM, ST.x0 - 0.05, L2 / 2 + 1.08, (ST.zb + ST.zt) / 2);
+    hand.rotation.x = ang;
+    // 二樓：期刊與特藏書架、閱覽桌
+    const lab = canvasTex(512, 128, (c, w, h) => { c.fillStyle = '#2f5a46'; c.fillRect(0, 0, w, h); c.fillStyle = '#f4ecd8'; c.font = 'bold 54px "Noto Sans TC", sans-serif'; c.textAlign = 'center'; c.fillText('2F 期刊・特藏', w / 2, 84); });
+    const lb = new THREE.Mesh(new THREE.PlaneGeometry(3, 0.75), new THREE.MeshBasicMaterial({ map: lab }));
+    lb.position.set(6, L2 + 3.3, MZ0 - 0.2); lb.rotation.y = Math.PI;
+    scene.add(lb);
+    const lb2 = lb.clone(); lb2.rotation.y = 0; lb2.position.z = MZ0 + 0.05; lb2.position.y = L2 + 0.6; lb2.scale.setScalar(0.8);
+    scene.add(lb2);
   }
   // 踢腳板
   for (const [w, d, x, z] of [[W, 0.05, MX, ROOM.z0 + 0.16], [0.05, D, ROOM.x0 + 0.16, MZ], [0.05, D, ROOM.x1 - 0.16, MZ]]) box(w, 0.15, d, trim, x, 0.075, z);
@@ -267,6 +390,7 @@ export function createLibraryRoom(renderer) {
   for (const x of [-9, 0, 9]) {
     const win = new THREE.Mesh(new THREE.PlaneGeometry(6.5, 2.8), new THREE.MeshBasicMaterial({ map: view }));
     win.position.set(x, 2.6, ROOM.z0 + 0.16);
+    const win2 = win.clone(); win2.position.y = 6.4; scene.add(win2);   // 二樓的窗
     scene.add(win);
     box(6.7, 0.12, 0.12, trim, x, 1.2, ROOM.z0 + 0.2);
     box(6.7, 0.12, 0.12, trim, x, 4.0, ROOM.z0 + 0.2);
@@ -274,37 +398,49 @@ export function createLibraryRoom(renderer) {
   solids.push([ROOM.x0 - 1, ROOM.z0 - 1, ROOM.x1 + 1, ROOM.z0 + 0.4], [ROOM.x0 - 1, ROOM.z0 - 1, ROOM.x0 + 0.4, ROOM.z1 + 1],
     [ROOM.x1 - 0.4, ROOM.z0 - 1, ROOM.x1 + 1, ROOM.z1 + 1], [ROOM.x0 - 1, ROOM.z1 - 0.3, -1.9, ROOM.z1 + 1], [1.9, ROOM.z1 - 0.3, ROOM.x1 + 1, ROOM.z1 + 1]);
 
-  // 心經影壁：二十種語文、時代的《心經》（以八世紀心經塔與弘一大師寫本為中心，向兩側展開）
+  // 心經影壁（依法鼓山園區網站照片）：木框裡 5×4 共二十片深灰石板，刻著不同語文、時代的《心經》，
+  // 框內有暖色燈；中間是八世紀心經塔與弘一大師寫本。影壁前地上一塊大石，圍一圈白色卵石。
   {
-    const sutra = canvasTex(2048, 820, (c, w, h) => {
-      c.fillStyle = '#2f2a24'; c.fillRect(0, 0, w, h);
-      const cols = 10, rows = 2, pw = w / cols, ph = h / rows;
-      const SCRIPTS = ['觀自在菩薩行深般若波羅蜜多時', 'प्रज्ञापारमिताहृदय', 'ཤེས་རབ་སྙིང་པོ', 'Heart Sutra · Avalokiteśvara', '般若波羅蜜多心經', 'ᠪᠢᠯᠢᠭ ᠦᠨ ᠴᠢᠷᠦᠭᠡ', '반야바라밀다심경', '摩訶般若波羅蜜多心経', 'Bát Nhã Tâm Kinh', '01100110 01101111'];
+    const sutra = canvasTex(2048, 1260, (c, w, h) => {
+      c.fillStyle = '#b07a45'; c.fillRect(0, 0, w, h);                 // 木框
+      const g = c.createLinearGradient(0, 40, 0, h - 40);
+      g.addColorStop(0, '#ffe2a8'); g.addColorStop(0.08, '#3c3e3f'); g.addColorStop(0.92, '#3c3e3f'); g.addColorStop(1, '#ffe2a8');
+      c.fillStyle = g; c.fillRect(46, 40, w - 92, h - 80);              // 框內燈光
+      const cols = 5, rows = 4, x0 = 60, y0 = 56, pw = (w - 120) / cols, ph = (h - 112) / rows;
+      const SCRIPTS = ['觀自在菩薩行深般若波羅蜜多時照見五蘊皆空度一切苦厄', 'प्रज्ञापारमिताहृदयसूत्र', 'ཤེས་རབ་སྙིང་པོ', 'The Heart Sutra · Avalokiteśvara', '般若波羅蜜多心經舍利子色不異空空不異色', 'ᠪᠢᠯᠢᠭ ᠦᠨ ᠴᠢᠷᠦᠭᠡ', '반야바라밀다심경 관자재보살', '摩訶般若波羅蜜多心経', 'Bát Nhã Ba La Mật Đa Tâm Kinh', '01100110 01101111 01110010 01101101'];
       for (let r = 0; r < rows; r++) for (let k = 0; k < cols; k++) {
-        const x = k * pw + 10, y = r * ph + 10, cw = pw - 20, chh = ph - 20, center = k === 4 || k === 5;
-        c.fillStyle = center ? '#efe2c2' : ['#e9e1cf', '#ded3bd', '#e6dccb'][(k + r) % 3];
-        c.fillRect(x, y, cw, chh);
-        c.fillStyle = 'rgba(60,40,20,.85)';
-        const s = SCRIPTS[(k + r * 3) % SCRIPTS.length];
-        if (/[\u4e00-\u9fff]/.test(s)) {   // 直書
-          c.font = '26px "Noto Serif TC", serif';
-          for (let col = 0; col < 5; col++) for (let i = 0; i < 12; i++) c.fillText(s[(i + col * 3) % s.length], x + cw - 34 - col * 30, y + 34 + i * 30);
+        const x = x0 + k * pw + 6, y = y0 + r * ph + 6, cw = pw - 12, chh = ph - 12;
+        c.fillStyle = (k + r) % 2 ? '#454849' : '#4c4f50'; c.fillRect(x, y, cw, chh);
+        c.fillStyle = 'rgba(225,222,212,.78)';
+        const s = SCRIPTS[(k * 3 + r * 7) % SCRIPTS.length];
+        if (k === 2 && (r === 1 || r === 2)) {   // 中央：心經塔（塔形排字）
+          c.font = '20px "Noto Serif TC", serif';
+          for (let i = 0; i < 9; i++) { const n = 3 + i * 2; c.fillText('般若波羅蜜多心經觀自在菩薩'.repeat(3).slice(i, i + n), x + cw / 2 - n * 10, y + 34 + i * 26); }
+        } else if (/[\u4e00-\u9fff]/.test(s)) {   // 直書
+          c.font = '19px "Noto Serif TC", serif';
+          for (let col = 0; col < 14; col++) for (let i = 0; i < 11; i++) c.fillText(s[(i + col * 5) % s.length], x + cw - 26 - col * 24, y + 28 + i * 24);
         } else {
-          c.font = '20px serif';
-          for (let line = 0; line < 13; line++) c.fillText(s.slice(0, 24), x + 10, y + 30 + line * 28);
+          c.font = '16px serif';
+          for (let line = 0; line < 11; line++) c.fillText(s + ' ' + s, x + 12, y + 26 + line * 23, cw - 24);
         }
       }
-      c.fillStyle = '#c9a75a'; c.font = 'bold 34px "Noto Serif TC", serif';
-      c.fillText('心經影壁', w / 2 - 70, h - 18);
     });
-    const front = new THREE.MeshStandardMaterial({ map: sutra, roughness: 0.6 });
-    const side = std('#3a332b');
-    const wall = new THREE.Mesh(new THREE.BoxGeometry(10, 4, 0.5), [side, side, side, side, front, front]);
-    wall.position.set(0, 2.1, -5); sh(wall);
+    const front = new THREE.MeshStandardMaterial({ map: sutra, roughness: 0.45, emissive: '#3a2a14', emissiveIntensity: 0.25 });
+    const side = std('#b07a45', { roughness: 0.5 });
+    const wall = new THREE.Mesh(new THREE.BoxGeometry(9.6, 5.9, 0.5), [side, side, side, side, front, side]);
+    wall.position.set(0, 3.05, -5.2); sh(wall);
     scene.add(wall);
-    box(10.4, 0.2, 0.7, std('#5a4a38'), 0, 0.1, -5);
-    solid(0, -5, 10.4, 0.7, 0.05);
-    for (const x of [-4, 0, 4]) { const sp = new THREE.SpotLight('#fff0d0', 14, 9, 0.5, 0.6); sp.position.set(x, 4.8, -2.6); sp.target.position.set(x, 2, -5); scene.add(sp, sp.target); }
+    box(9.8, 0.1, 0.7, std('#b07a45'), 0, 0.05, -5.2);
+    solid(0, -5.2, 9.8, 0.7, 0.05);
+    for (const x of [-3.6, -1.2, 1.2, 3.6]) { const sp = new THREE.SpotLight('#ffe0a8', 12, 10, 0.45, 0.6); sp.position.set(x, 7.2, -3); sp.target.position.set(x, 3, -5.2); scene.add(sp, sp.target); }
+    // 大石＋白卵石
+    const pebM = std('#f1efe9', { roughness: 0.6 });
+    const ring = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.6, 0.1, 40), pebM); ring.scale.z = 0.62; ring.position.set(0, 0.05, -3.3); scene.add(ring);
+    for (let i = 0; i < 70; i++) { const a = Math.random() * Math.PI * 2, rr = 1.0 + Math.random() * 0.55; const p = new THREE.Mesh(new THREE.SphereGeometry(0.07 + Math.random() * 0.04, 6, 4), pebM); p.position.set(Math.cos(a) * rr, 0.1, -3.3 + Math.sin(a) * rr * 0.62); p.scale.y = 0.6; scene.add(p); }
+    const rock = sh(new THREE.Mesh(new THREE.DodecahedronGeometry(0.85, 1), std('#4c5a48', { roughness: 0.35, flatShading: true })));
+    rock.scale.set(1.25, 0.55, 0.75); rock.position.set(0, 0.42, -3.3); rock.rotation.y = 0.4;
+    scene.add(rock);
+    solid(0, -3.3, 3.2, 2, 0);
   }
 
   // 服務台（左前方）：L 形木櫃台＋上方吊牌
@@ -316,7 +452,7 @@ export function createLibraryRoom(renderer) {
     box(1, 1.05, 3, woodM, COUNTER.x + 3, 0.525, COUNTER.z - 2);
     box(1.2, 0.08, 3.2, topM, COUNTER.x + 3, 1.09, COUNTER.z - 2);
     solid(COUNTER.x, COUNTER.z, 7.3, 1.2, 0.05); solid(COUNTER.x + 3, COUNTER.z - 2, 1.2, 3.2, 0.05);
-    solids.push([ROOM.x0, COUNTER.z - 4, COUNTER.x + 3.6, COUNTER.z - 0.6]);   // 櫃台後方（館員區）
+    solids.push([ROOM.x0, COUNTER.z - 4, COUNTER.x + 3.6, COUNTER.z - 0.6, 0]);   // 櫃台後方（館員區）
     // 電腦螢幕、書堆、服務鈴
     box(0.55, 0.36, 0.04, std('#222'), COUNTER.x - 1.5, 1.38, COUNTER.z - 0.2).rotation.y = 0.3;
     box(0.08, 0.2, 0.08, std('#444'), COUNTER.x - 1.5, 1.2, COUNTER.z - 0.25);
@@ -382,23 +518,32 @@ export function createLibraryRoom(renderer) {
     spines.wrapS = THREE.RepeatWrapping;
     const caseM = std('#7a5634');
     for (let i = 0; i < 4; i++) {
-      const z = -11 - i * 2.7, x = 8.5, L = 9;
+      const z = -11 - i * 2.7, x = 7.3, L = 7;   // 東側留給樓梯
       const t = spines.clone(); t.needsUpdate = true; t.repeat.set(L / 2.2, 1); t.offset.x = Math.random();
       const face = std('#ffffff', { map: t, roughness: 0.8 });
       const m = new THREE.Mesh(new THREE.BoxGeometry(L, 2.3, 0.7), [caseM, caseM, caseM, caseM, face, face]);
       m.position.set(x, 1.15, z); sh(m); scene.add(m);
       solid(x, z, L, 0.7, 0.05);
     }
-    // 東牆整面書牆
-    const t = spines.clone(); t.needsUpdate = true; t.repeat.set(16 / 2.2, 1);
-    const wallCase = new THREE.Mesh(new THREE.BoxGeometry(0.6, 2.6, 16), [std('#ffffff', { map: t }), caseM, caseM, caseM, caseM, caseM]);
-    wallCase.material[1] = std('#ffffff', { map: t });
-    wallCase.position.set(ROOM.x1 - 0.5, 1.3, -6); sh(wallCase); scene.add(wallCase);
-    solid(ROOM.x1 - 0.5, -6, 0.6, 16, 0.05);
+    // 二樓：東牆書牆＋兩排書架（期刊、特藏）、窗邊閱覽桌
+    const t = spines.clone(); t.needsUpdate = true; t.repeat.set(7.5 / 2.2, 1);
+    const wallCase = new THREE.Mesh(new THREE.BoxGeometry(0.6, 2.6, 7.5), [caseM, std('#ffffff', { map: t }), caseM, caseM, caseM, caseM]);
+    wallCase.position.set(ROOM.x1 - 0.5, L2 + 1.3, -17.6); sh(wallCase); scene.add(wallCase);
+    solid(ROOM.x1 - 0.5, -17.6, 0.6, 7.5, 0.05, 1);
+    for (const z of [-16.2, -19]) {
+      const t2 = spines.clone(); t2.needsUpdate = true; t2.repeat.set(11 / 2.2, 1); t2.offset.x = Math.random();
+      const face = std('#ffffff', { map: t2, roughness: 0.8 });
+      const m = new THREE.Mesh(new THREE.BoxGeometry(11, 2.2, 0.7), [caseM, caseM, caseM, caseM, face, face]);
+      m.position.set(-7, L2 + 1.1, z); sh(m); scene.add(m);
+      solid(-7, z, 11, 0.7, 0.05, 1);
+    }
+    box(3.2, 0.08, 1.3, std('#b58a5c', { roughness: 0.45 }), 4.5, L2 + 0.76, -19.5);
+    for (const [dx, dz] of [[-1.5, -0.55], [1.5, -0.55], [-1.5, 0.55], [1.5, 0.55]]) box(0.07, 0.76, 0.07, std('#3b3b3b'), 4.5 + dx, L2 + 0.38, -19.5 + dz);
+    solid(4.5, -19.5, 3.2, 1.3, 0.05, 1);
     // 書區標示
     const label = canvasTex(512, 128, (c, w, h) => { c.fillStyle = '#f4ecd8'; c.fillRect(0, 0, w, h); c.fillStyle = '#5a3a22'; c.font = 'bold 56px "Noto Sans TC", sans-serif'; c.textAlign = 'center'; c.fillText('大藏經・佛學圖書', w / 2, 84); });
     const lb = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 0.8), new THREE.MeshBasicMaterial({ map: label }));
-    lb.position.set(8.5, 3.4, -9.6); scene.add(lb);
+    lb.position.set(7.3, 3.4, -9.6); scene.add(lb);
   }
   // 閱覽區（左後方）：長桌、檯燈、椅子
   {
@@ -422,7 +567,7 @@ export function createLibraryRoom(renderer) {
       box(0.3, 0.04, 0.22, std('#7a2f2a'), -8.6, 0.82, z + 0.2);
       box(0.3, 0.04, 0.22, std('#2e4a6b'), -6.2, 0.82, z - 0.25).rotation.y = 0.4;
     }
-    solids.push([-10.8, -20.6, -4.2, -14.2]);   // 椅子一起擋（簡化）
+    solids.push([-10.8, -20.6, -4.2, -14.2, 0]);   // 椅子一起擋（簡化）
   }
   // 盆栽
   for (const [x, z] of [[-13.5, 3.5], [13.5, 3.5], [-3.5, -20.8], [3.5, -20.8]]) {
@@ -434,18 +579,24 @@ export function createLibraryRoom(renderer) {
 
   const spawn = { x: 0, z: 0.8, yaw: 0 };
   const R = 0.3;
-  function canMove(x0, z0, x, z) {
-    for (const [a, b, c, d] of solids) if (x > a - R && x < c + R && z > b - R && z < d + R) return false;
+  // y：主角目前高度（判斷在一樓還是二樓）。高度差超過一階就過不去：樓梯只能從底端或頂端上下，迴廊邊有欄杆
+  function canMove(x0, z0, x, z, y = 0) {
+    const h0 = roomHeight(x0, z0, y), h1 = roomHeight(x, z, y);
+    if (Math.abs(h1 - h0) > 0.6) return false;
+    const lv = h1 > 2 ? 1 : 0;
+    for (const [a, b, c, d, l] of solids) if ((l === undefined || l === lv) && x > a - R && x < c + R && z > b - R && z < d + R) return false;
+    for (const [ox, oz] of [[R, 0], [-R, 0], [0, R], [0, -R]]) if (Math.abs(roomHeight(x + ox, z + oz, y) - h1) > 0.6 && !(h1 > 0 && h1 < L2)) return false;   // 身體別探出迴廊邊
     return x > ROOM.x0 + R && x < ROOM.x1 - R && z > ROOM.z0 + R && z < ROOM.z1 + 0.5;
   }
-  // 鏡頭不出牆、不穿天花板
-  function clampCam(v) {
+  // 鏡頭不出牆、不穿天花板；一樓在迴廊下時不穿樓板，二樓時不鑽到樓板下
+  function clampCam(v, hy = 0) {
     v.x = THREE.MathUtils.clamp(v.x, ROOM.x0 + 0.4, ROOM.x1 - 0.4);
     v.z = THREE.MathUtils.clamp(v.z, ROOM.z0 + 0.4, ROOM.z1 - 0.4);
-    v.y = THREE.MathUtils.clamp(v.y, 0.4, ROOM.h - 0.3);
+    const lo = hy > 2 ? L2 + 0.5 : 0.4, hi = hy <= 2 && v.z < MZ0 ? L2 - 0.45 : ROOM.h - 0.3;
+    v.y = THREE.MathUtils.clamp(v.y, lo, Math.max(lo, hi));
   }
   const atExit = (x, z) => z > ROOM.z1 - 0.45 && Math.abs(x) < 1.6;
-  const nearCounter = (x, z) => x > COUNTER.x - 3.6 && x < COUNTER.x + 3.4 && z > COUNTER.z && z < COUNTER.z + 2.6;
+  const nearCounter = (x, z, y = 0) => y < 2 && x > COUNTER.x - 3.6 && x < COUNTER.x + 3.4 && z > COUNTER.z && z < COUNTER.z + 2.6;
   const doorOpen = { v: 0 };
   function update(dt, now, hx, hz) {
     // 館員：輕輕上下、轉頭看主角
@@ -458,7 +609,7 @@ export function createLibraryRoom(renderer) {
     doorOpen.v += (target - doorOpen.v) * (1 - Math.exp(-dt * 6));
     doors.forEach((m, i) => { m.position.x = (i ? 1 : -1) * (0.98 + doorOpen.v * 1.6); });
   }
-  return { scene, canMove, clampCam, atExit, nearCounter, spawn, update, floor, ROOM };
+  return { scene, canMove, clampCam, atExit, nearCounter, spawn, update, floor, picks, ROOM, heightAt: roomHeight };
 }
 
 // ---------- 問賴伯瑞 ----------
