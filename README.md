@@ -127,7 +127,7 @@ python3 scripts/fetch_tiles.py terrain && python3 scripts/fetch_tiles.py ortho 1
   - 第三個人偶是校長（`data/principal.glb`，約 0.9 MB，高約 1.5 公尺）：官網 2022 照片 → Klein Q 版公仔照（加中年、臉型等描述，第三輪 seed 202，再改瘦 seed 202）→ TRELLIS.2（Pixal3D 把臉印到後腦、頭髮變尖刺，不用）。模型載好前用程式拼的舊校長人偶（西裝、蛋形頭貼 `data/avatar_face.png`）。按鈕或 V 鍵依序切換智慧小沙彌／慈悲小沙彌／校長，鏡頭高度依人偶調整。
 - 可以走進去的室內（地標列表標「可進入」）：
   - 圖書館（src/library.js）：服務台嵌入原本圖書館網站上的賴伯瑞（Chatling.ai，ID 寫在 `data/librarian.json` 的 `chatling`），載不起來改用內建問答。
-  - 綜合大樓 2F 資訊與傳播組（src/general.js）：中庭中央大樓梯上二樓柱廊，右轉過第三根柱子是資訊組大門（再過第四根柱子是室內樓梯，示意）。二樓高度取大樓後方廣場的地面。辦公室裡有資訊組長櫃台，問答資料在 `data/itdesk.json`（整理自 https://it.dila.edu.tw/ ，不放預設密碼）；填 `endpoint` 就改由 OpenAI 相容 API（如 H200 Qwen）依同一份資料回答。柱距、樓梯寬、辦公室內部都是示意，有照片再改。後方廣場與半圓迴車道（正門）還沒做。
+  - 綜合大樓 2F 資訊與傳播組（src/general.js）：中庭中央大樓梯上二樓柱廊，右轉過第三根柱子是資訊組大門（再過第四根柱子是室內樓梯，示意）。二樓高度取大樓後方廣場的地面。辦公室裡有資訊組長櫃台，問答資料在 `data/itdesk.json`（整理自 https://it.dila.edu.tw/ ，不放預設密碼）；填 `endpoint` 就改由 OpenAI 相容 API（如 H200 Qwen）依同一份資料回答。柱距、樓梯寬、辦公室內部都是示意，有照片再改。正門那側：大樓東北面是正門廣場（石板），走進去是二樓穿堂（三根柱子、兩格寬），穿過大樓正對中央大樓梯；穿堂往左一格（兩根柱子之間）是往下的樓梯，順著坡接大願橋。廣場外是法心東路的半圓迴車道（依空拍量，`addLoopRoad`），車道與廣場上的樹已清掉。東北棟在 `splitForHall` 切成三段，中間段從三樓樓板起畫（`overhead`，走路格網不擋）。
   - 新增室內：做一個入口物件（heightAt／obstacles／door／setDoorOpen／view）與室內場景（scene／canMove／clampCam／atExit／nearCounter／spawn／update），在 walk.js 的 `SITES` 加一筆、app.js 的 `ENTERABLE` 加 id。
 - 空白鍵跳（約 1.65 公尺，手機有跳按鈕）：跳在半空中時，落點不比腳底高就能跨上去（平台邊、陡坡），建物、水面仍然擋。
 - 步道鋪面（src/paving.js，依實拍照片）：法喜步道＝長方形石板＋路緣石＋中間草縫；木棧步道＝紅褐木板；生命園區步道＝淺灰小石；其他＝深灰冰裂紋板岩。步道色帶比地面高 0.4 公尺，人走在上面會跟著墊高。

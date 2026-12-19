@@ -111,6 +111,7 @@ export function createWalk(ctx) {
     buildings.forEach((b, i) => {
       if (b.hidden) return;
       tops[i] = Math.max(b.peak ?? b.top, b.top);
+      if (b.overhead) return;   // 底下是穿堂（如綜合大樓二樓），走路不擋
       fillPoly(b.poly, BLD + i);
       for (const r of b.blocks || []) {
         const ca = Math.cos(r.ang), sa = Math.sin(r.ang), hw = r.w / 2, hd = r.d / 2;

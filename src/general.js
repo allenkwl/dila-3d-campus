@@ -1,6 +1,7 @@
 // ---------- 綜合大樓：中庭大樓梯＋二樓柱廊（外觀）＋資訊與傳播組辦公室（散步模式走進去的獨立場景） ----------
 // 依 Allen 說明（2026-12-19，附空拍照）：中庭的中央大樓梯走上去就是二樓柱廊，往右轉走過第三根柱子是資訊組，
 // 再走過第四根柱子是室內樓梯。大樓正後方的廣場連接車道，與這層同高，所以算二樓。
+// 正門廣場走進去是二樓穿堂（兩格柱距、三根柱子寬），穿過大樓接到中庭柱廊、正對中央大樓梯。
 // 官網「校園建築樓層資訊」：綜合大樓 2F 有資訊與傳播組；資訊與傳播組網站（it.dila.edu.tw）：辦公室在綜合大樓 2 樓。
 // 柱距、樓梯寬度、辦公室內部都是示意（沒有照片），之後有照片再照著改。
 import * as THREE from 'three';
@@ -15,7 +16,9 @@ export const GEN = {
   s0: 1.2, s1: 34.4,        // 柱廊沿牆的範圍（東南端接深色百葉那棟）
   depth: 3.6,               // 柱廊深度
   stairS: 12.5, stairW: 8,  // 中央大樓梯（中心位置、寬）
-  colS: [4.5, 8.0, 17.0, 22.0, 27.0, 32.0],   // 柱子：樓梯兩側各一，往右第三根（27）過去是資訊組、第四根（32）過去是室內樓梯
+  colS: [3.0, 8.0, 17.0, 22.0, 27.0, 32.0],   // 8～17 是穿堂（正門那側三根柱子、兩格），正對中央大樓梯；往右第三根（27）過去是資訊組、第四根（32）過去是室內樓梯；穿堂往左一格（3～8）是往下到大願橋的樓梯
+  hall: [8.0, 17.0],        // 二樓穿堂（沿中庭那面的範圍），穿過大樓到正門廣場
+  thick: 22.95,             // 東北棟厚度（中庭面到正門面）
   doorS: 29.5,              // 資訊組大門
   rise: 0.16, tread: 0.34,
 };
@@ -40,16 +43,132 @@ const signTex = (title, sub, bg = '#3c3f41') => canvasTex(1024, 220, (c, w, h) =
   c.font = '40px Georgia, serif'; c.fillText(sub, w / 2, h * 0.8);
 });
 
+// ---------- 大樓後方（東北側）：正門廣場與半圓迴車道 ----------
+// 位置依空拍底圖（ortho.jpg）量：法心東路靠山那側有一個草地島，車道繞島半圈再接回法心東路；
+// 大樓東北面與法心東路之間是正門廣場（和二樓柱廊同一層，Allen 說明）。正門位置、雨庇大小是示意。
+const NE_A = [84.51, -434.8], NE_B = [154.03, -364.99];            // 東北棟朝馬路那一面（OSM 524912895）
+const NE_L = Math.hypot(NE_B[0] - NE_A[0], NE_B[1] - NE_A[1]);
+const NE_U = [(NE_B[0] - NE_A[0]) / NE_L, (NE_B[1] - NE_A[1]) / NE_L], NE_N = [NE_U[1], -NE_U[0]];   // 沿牆、朝外（東北）
+const neAt = (s, t) => [NE_A[0] + NE_U[0] * s + NE_N[0] * t, NE_A[1] + NE_U[1] * s + NE_N[1] * t];
+const FAXIN_E = [[107.9, -438.3], [138.0, -408.1], [156.4, -389.7], [160.1, -381.6]];   // 法心東路中心線（OSM）
+const LOOP = { q: [130.5, -415.5], d: [0.706, 0.708], m: [0.708, -0.706], off: 5, R: 10.5, w: 5 };
+/** 迴車道：加一條繞草地島半圈的車道到 data.roads（散步模式會鋪柏油、白邊線）。 */
+export function addLoopRoad(data) {
+  const { q, d, m, off, R, w } = LOOP;
+  const P = (a, b) => [+(q[0] + d[0] * a + m[0] * b).toFixed(2), +(q[1] + d[1] * a + m[1] * b).toFixed(2)];
+  const pts = [P(-15, 0), P(-R - 1.5, off * 0.5)];
+  for (let k = 0; k <= 16; k++) { const th = Math.PI - (k / 16) * Math.PI; pts.push(P(Math.cos(th) * R, off + Math.sin(th) * R)); }
+  pts.push(P(R + 1.5, off * 0.5), P(15, 0));
+  (data.roads ||= []).push({ w, pts, loop: true });
+  // 清樹：迴車道路面（含路肩）與正門廣場上不長樹；草地島中間留著
+  const nearLoop = (x, z) => {
+    for (let i = 0; i < pts.length - 1; i++) {
+      const [ax, az] = pts[i], [bx, bz] = pts[i + 1], dx = bx - ax, dz = bz - az;
+      const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz)));
+      if (Math.hypot(x - ax - dx * t, z - az - dz * t) < w / 2 + 3) return true;
+    }
+    return false;
+  };
+  const onPlaza = (x, z) => {
+    const dx = x - NE_A[0], dz = z - NE_A[1], s = dx * NE_U[0] + dz * NE_U[1], t = dx * NE_N[0] + dz * NE_N[1];
+    return s > 10 && s < 86 && t > -1 && distToRoad(x, z) > 2 && t < 30 && distToRoad(x, z) < t + 30 && sideOfRoad(x, z) < 0;
+  };
+  if (data.trees) data.trees = data.trees.filter(([x, , z]) => !nearLoop(x, z) && !onPlaza(x, z));
+}
+// 在法心東路的哪一側：負＝大樓那側
+function sideOfRoad(x, z) {
+  const [ax, az] = FAXIN_E[0], [bx, bz] = FAXIN_E[2];
+  return (bx - ax) * (z - az) - (bz - az) * (x - ax) > 0 ? -1 : 1;
+}
+function distToRoad(x, z) {
+  let best = Infinity;
+  for (let i = 0; i < FAXIN_E.length - 1; i++) {
+    const [ax, az] = FAXIN_E[i], [bx, bz] = FAXIN_E[i + 1], dx = bx - ax, dz = bz - az;
+    const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz)));
+    best = Math.min(best, Math.hypot(x - ax - dx * t, z - az - dz * t));
+  }
+  return best;
+}
+function makeFrontPlaza(groundY, g) {
+  // 廣場：貼地的淺色石板面（沿牆 s＝12～84 公尺，往外鋪到馬路邊）
+  const tile = canvasTex(256, 256, (c, w, h) => {
+    for (let y = 0; y < h; y += 64) for (let x = 0; x < w; x += 128) {
+      c.fillStyle = `hsl(40, 6%, ${70 + Math.random() * 6}%)`; c.fillRect(x, y, 128, 64);
+      c.strokeStyle = 'rgba(80,75,65,.35)'; c.lineWidth = 2; c.strokeRect(x + 1, y + 1, 126, 62);
+    }
+  });
+  tile.wrapS = tile.wrapT = THREE.RepeatWrapping;
+  const S0 = 12, S1 = 84, NS = 72, NT = 16, pos = [], uv = [], idx = [];
+  for (let i = 0; i <= NS; i++) {
+    const s = S0 + ((S1 - S0) * i) / NS;
+    let tEnd = 0.3;
+    while (tEnd < 30 && distToRoad(...neAt(s, tEnd)) > 4.2) tEnd += 0.25;
+    for (let j = 0; j <= NT; j++) {
+      const t = 0.3 + ((tEnd - 0.3) * j) / NT, [x, z] = neAt(s, t);
+      pos.push(x, groundY(x, z) + 0.06, z); uv.push(s / 4, t / 4);
+    }
+  }
+  for (let i = 0; i < NS; i++) for (let j = 0; j < NT; j++) { const a = i * (NT + 1) + j, b = a + NT + 1; idx.push(a, b, a + 1, b, b + 1, a + 1); }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geo.setIndex(idx); geo.computeVertexNormals();
+  const plaza = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ map: tile, polygonOffset: true, polygonOffsetFactor: -2 }));
+  plaza.receiveShadow = true;
+  g.add(plaza);
+  // 正門＝二樓穿堂口（穿堂在正門面 NE s≈42.8～51.8），樓名招牌掛在三樓樓板邊上
+  const { F } = levels(groundY), s = 47.34;
+  const rot = Math.atan2(-NE_U[1], NE_U[0]) + Math.PI;   // 本地 z 朝外（東北）
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 0.7), new THREE.MeshBasicMaterial({ map: signTex('綜合大樓', 'General Building') }));
+  const [x, z] = neAt(s, 0.08); sign.position.set(x, F + 4.35, z); sign.rotation.y = rot; g.add(sign);
+  return [];
+}
+
+// 二樓地坪：正門廣場在穿堂口的地面高度（至少比中庭高 3 公尺）
+let floorF = null;
+function levels(groundY) {
+  if (floorF) return floorF;
+  const { s0, s1, depth, stairS, stairW } = GEN;
+  let court = Infinity, lo = Infinity;
+  for (let s = stairS - stairW / 2; s <= stairS + stairW / 2; s += 1) court = Math.min(court, groundY(...at(s, depth + 9)));
+  for (let s = s0; s <= s1; s += 2) for (let d = -GEN.thick; d <= depth + 10; d += 2) lo = Math.min(lo, groundY(...at(s, d)));
+  const mid = (GEN.hall[0] + GEN.hall[1]) / 2;
+  const F = Math.max(groundY(...at(mid, -GEN.thick - 1.5)), court + 3.0);
+  return (floorF = { F, court, lo });
+}
+// 多邊形用半平面切開（只留 local s 在 [a, b] 之間的部分）
+function clipS(poly, a, b) {
+  const cut = (pts, keep, edge) => {
+    const out = [];
+    for (let i = 0; i < pts.length; i++) {
+      const p = pts[i], q = pts[(i + 1) % pts.length], sp = local(...p)[0], sq = local(...q)[0];
+      if (keep(sp)) out.push(p);
+      if (keep(sp) !== keep(sq)) { const t = (edge - sp) / (sq - sp); out.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]); }
+    }
+    return out;
+  };
+  return cut(cut(poly, (v) => v >= a, a), (v) => v <= b, b);
+}
+/** 穿堂：把東北棟切成三段，中間那段從三樓樓板才開始畫（底下空出二樓穿堂），走路格網也不擋。 */
+export function splitForHall(data, groundY) {
+  const i = (data.buildings || []).findIndex((b) => b.id === 524912895);
+  if (i < 0) return;
+  const b = data.buildings[i], [h0, h1] = GEN.hall, { F } = levels(groundY);
+  const parts = [
+    { ...b, poly: clipS(b.poly, -999, h0) },
+    { ...b, poly: clipS(b.poly, h0, h1), base: F + 3.8, overhead: true },
+    { ...b, poly: clipS(b.poly, h1, 999) },
+  ].filter((p) => p.poly.length >= 3);
+  data.buildings.splice(i, 1, ...parts);
+}
+
 /** 外觀：回傳 group、走路用的高度函式、擋路的柱子、大門位置。 */
 export function makeGeneralEntrance(groundY) {
   const g = new THREE.Group();
+  const frontObs = makeFrontPlaza(groundY, g);
   const { s0, s1, depth, stairS, stairW, rise, tread } = GEN;
-  // 二樓地坪：大樓正後方廣場的高度（至少比中庭高 3 公尺）
-  let back = -Infinity, court = Infinity, lo = Infinity;
-  for (let s = 6; s <= 30; s += 4) back = Math.max(back, groundY(...at(s, -24)));
-  for (let s = stairS - stairW / 2; s <= stairS + stairW / 2; s += 1) court = Math.min(court, groundY(...at(s, depth + 9)));
-  for (let s = s0; s <= s1; s += 2) for (let d = 0; d <= depth + 10; d += 2) lo = Math.min(lo, groundY(...at(s, d)));
-  const F = Math.max(back, court + 3.0);
+  const obstacles0 = [];
+  const { F, court, lo } = levels(groundY);
   const base = lo - 1.5;
   const nSteps = Math.max(1, Math.round((F - court) / rise)), stepH = (F - court) / nSteps, run = nSteps * tread;
   const place = (m, s, d, y) => { const [x, z] = at(s, d); m.position.set(x, y, z); m.rotation.y = ROT; g.add(m); return m; };
@@ -59,37 +178,61 @@ export function makeGeneralEntrance(groundY) {
   const conc = lam('#c9c6be'), conc2 = lam('#bdb9b0'), paving = lam('#d3cfc5');
   box(s1 - s0, F - base, depth, conc, (s0 + s1) / 2, depth / 2, (F + base) / 2);
   box(s1 - s0, 0.04, depth - 0.1, paving, (s0 + s1) / 2, depth / 2 - 0.05, F + 0.02);
+  // 二樓穿堂：底下實心（一樓不開放）、地坪、天花板（三樓樓板底）、兩端燈
+  {
+    const [h0, h1] = GEN.hall, T = GEN.thick, mid = (h0 + h1) / 2;
+    box(h1 - h0, F - base, T + 0.2, conc, mid, -T / 2, (F + base) / 2);
+    box(h1 - h0, 0.04, T, paving, mid, -T / 2, F + 0.02);
+    const ceil = new THREE.Mesh(new THREE.PlaneGeometry(h1 - h0, T + 0.4), lam('#d8d6d0', { side: THREE.DoubleSide }));
+    ceil.rotation.order = 'YXZ'; place(ceil, mid, -T / 2, F + 3.78); ceil.rotation.x = Math.PI / 2;
+    for (let d = -3; d > -T; d -= 5) box(1.2, 0.04, 0.4, new THREE.MeshBasicMaterial({ color: '#fbfaf5' }), mid, d, F + 3.75);
+    // 正門那側的三根柱子
+    for (const sc of [h0 + 0.35, mid, h1 - 0.35]) { box(0.6, 3.8, 0.6, conc2, sc, -T + 0.45, F + 1.9); obstacles0.push([...at(sc, -T + 0.45), 0.5]); }
+  }
   // 中央大樓梯：每階往中庭、往下
   for (let k = 1; k <= nSteps; k++) {
     const top = F - k * stepH, d = depth + (k - 0.5) * tread;
     box(stairW, top - base, tread + 0.01, k % 2 ? conc : conc2, stairS, d, (top + base) / 2);
   }
   // 樓梯兩側矮牆
-  for (const sg of [-1, 1]) {
-    const s = stairS + sg * (stairW / 2 + 0.15);
-    for (let k = 0; k < nSteps; k += 2) {
-      const top = F - k * stepH + 0.9;
-      box(0.3, top - base, tread * 2 + 0.02, conc2, s, depth + (k + 1) * tread, (top + base) / 2);
+  const sideWalls = (cs, w, n, h) => {
+    for (const sg of [-1, 1]) {
+      const s = cs + sg * (w / 2 + 0.15);
+      for (let k = 0; k < n; k += 2) {
+        const top = F - k * h + 0.9;
+        box(0.3, top - base, tread * 2 + 0.02, conc2, s, depth + (k + 1) * tread, (top + base) / 2);
+      }
     }
+  };
+  sideWalls(stairS, stairW, nSteps, stepH);
+  // 穿堂往左一格（3～8 兩根柱子之間）：往下的樓梯，下到坡地，順著坡往下接大願橋
+  const ST2 = { s: (GEN.colS[0] + GEN.colS[1]) / 2, w: GEN.colS[1] - GEN.colS[0] - 0.8 };
+  let n2 = 1;
+  while (n2 < 40 && F - n2 * rise > groundY(...at(ST2.s, depth + n2 * tread)) + rise / 2) n2++;
+  const run2 = n2 * tread;
+  for (let k = 1; k <= n2; k++) {
+    const top = F - k * rise;
+    box(ST2.w, top - base, tread + 0.01, k % 2 ? conc : conc2, ST2.s, depth + (k - 0.5) * tread, (top + base) / 2);
   }
+  sideWalls(ST2.s, ST2.w, n2, rise);
   // 三樓樓板（柱廊頂）＋柱子
   const CY = F + 3.8;
   box(s1 - s0, 0.45, depth + 0.3, conc, (s0 + s1) / 2, (depth + 0.3) / 2, CY + 0.22);
-  const obstacles = [];
+  const obstacles = [...frontObs, ...obstacles0];
   for (const s of GEN.colS) {
     box(0.6, CY - F, 0.6, conc2, s, depth - 0.45, (F + CY) / 2);
     obstacles.push([...at(s, depth - 0.45), 0.5]);
   }
   // 前緣欄杆（樓梯口以外）
   const rail = lam('#8d9190');
-  for (const [a, b] of [[s0, stairS - stairW / 2], [stairS + stairW / 2, s1]]) {
+  for (const [a, b] of [[s0, ST2.s - ST2.w / 2], [ST2.s + ST2.w / 2, stairS - stairW / 2], [stairS + stairW / 2, s1]]) {
     box(b - a, 0.06, 0.06, rail, (a + b) / 2, depth - 0.05, F + 1.05);
     for (let s = a + 0.6; s < b; s += 1.6) box(0.04, 1.05, 0.04, rail, s, depth - 0.05, F + 0.52);
   }
   // 牆面：柱廊內側的玻璃窗帶（深色）
   const glass = new THREE.MeshLambertMaterial({ color: '#56656b', transparent: true, opacity: 0.9 });
   const D0 = 0.06;
-  for (const [a, b] of [[s0, GEN.doorS - 1.4], [GEN.doorS + 1.4, s1 - 2.6]]) box(b - a, 2.6, 0.05, glass, (a + b) / 2, D0, F + 1.45);
+  for (const [a, b] of [[s0, GEN.hall[0]], [GEN.hall[1], GEN.doorS - 1.4], [GEN.doorS + 1.4, s1 - 2.6]]) box(b - a, 2.6, 0.05, glass, (a + b) / 2, D0, F + 1.45);
   // 資訊組：鋁框玻璃門（兩扇，靠近往兩側滑開）＋門楣招牌
   const alu = lam('#b9bcbc');
   const doorMat = new THREE.MeshLambertMaterial({ color: '#90a7ae', transparent: true, opacity: 0.55 });
@@ -111,9 +254,11 @@ export function makeGeneralEntrance(groundY) {
   // 柱廊、樓梯上的站立高度（區域外回傳 null）
   function heightAt(x, z) {
     const [s, d] = local(x, z);
+    if (d < 0 && d >= -GEN.thick - 0.3 && s >= GEN.hall[0] && s <= GEN.hall[1]) return F;   // 穿堂
     if (d < -0.5 || s < s0 || s > s1) return null;
     if (d <= depth) return F;
     if (Math.abs(s - stairS) <= stairW / 2 && d <= depth + run) return F - Math.ceil((d - depth) / tread) * stepH;
+    if (Math.abs(s - ST2.s) <= ST2.w / 2 && d <= depth + run2) return F - Math.ceil((d - depth) / tread) * rise;
     return null;
   }
   function setDoorOpen(target, dt) {

@@ -64,6 +64,8 @@ function groundY(x, z) {
   return hAt(c, r) * (1 - fu) * (1 - fv) + hAt(c + 1, r) * fu * (1 - fv) + hAt(c, r + 1) * (1 - fu) * fv + hAt(c + 1, r + 1) * fu * fv;
 }
 libMod.moveBanyans(data, groundY);   // 七棵雀榕往馬路移，讓出圖資館門前石階
+genMod.addLoopRoad(data);            // 綜合大樓正門前的半圓迴車道
+genMod.splitForHall(data, groundY);  // 綜合大樓東北棟切三段，中間底下空出二樓穿堂
 const terrainGeo = (() => {
   const { nx, nz, step, x0, z0 } = G;
   const O = data.ortho;
