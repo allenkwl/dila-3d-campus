@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 const CELL = 1;
 const WALK = 4.5, RUN = 9;              // 公尺／秒（12-14 依 Allen：平常就用跑步速度，Shift 再更快）
@@ -433,14 +434,16 @@ export function createWalk(ctx) {
   const showNovice = () => { for (const [k, n] of Object.entries(novices)) n.visible = k === novice; };
   showNovice();
 
-  // 小沙彌 3D 模型（兩尊同一套做法，Allen 選定）：H200 先用 FLUX3-Klein 把 Q 版插畫畫成「公仔商品照」（seed 303），
-  // 再用 Pixal3D 生成有貼圖的模型（2048 貼圖、約 2 萬面）。原檔約 10 MB，用 scripts/slim_glb.py 精簡成約 1.1 MB：
+  // 小沙彌 3D 模型（兩尊同一套做法，Allen 選定）：H200 用 FLUX3-Klein 把原版「大願興學」公仔照改畫成站姿走路、全光頭的公仔照
+  // （智慧 seed 101、慈悲 seed 202），再用 TRELLIS.2 生成有貼圖的模型（約 2 萬面）。原檔約 3.5 MB，用 scripts/slim_glb.py 精簡成約 0.9 MB：
   // 只留顏色貼圖（JPEG），金屬度、法線貼圖、切線都拿掉（網頁本來就不用）。
   // （試過正面再疊 Q 版原圖投影，但 TRELLIS 形狀和原圖比例不完全一樣，手和臉會出現雙重影像，所以只用模型自己的貼圖。）
   // 走路：沒有骨架，直接改頂點（見 chibiPose）。模型 3.7～4 MB，進入散步模式才載入，載好前先用程式拼的簡易版。
   const CHIBI = {
-    compassion: { glb: 'data/novice_compassion.glb', box: [240, 786, 46, 976], neck: 430, hem: 885, foot: 900 },
-    wisdom: { glb: 'data/novice_wisdom.glb', box: [232, 792, 48, 978], neck: 420, hem: 890, foot: 905 },
+    // 12-19 換成照原版公仔重做的走路站姿（Klein：原版照片→站姿走路公仔照、全光頭；TRELLIS.2 轉 3D；scripts/fix_head.py 把後腦塗成膚色）
+    // box 用整張 [0,1024,0,1024]：neck／foot 直接是「從頭頂往下的比例 × 1024」（下巴、鞋子開始的高度）
+    compassion: { glb: 'data/novice_compassion.glb', box: [0, 1024, 0, 1024], neck: 369, hem: 890, foot: 900 },
+    wisdom: { glb: 'data/novice_wisdom.glb', box: [0, 1024, 0, 1024], neck: 430, hem: 890, foot: 900 },
     // 校長：官網照片→Klein Q 版公仔照（第三輪 seed 202，再改瘦 seed 202）→ TRELLIS.2（Pixal3D 把臉印到後腦、頭髮變尖刺，不用）
     principal: { glb: 'data/principal.glb', box: [330, 692, 46, 980], neck: 440, hem: 900, foot: 905, height: 1.5 },
   };
@@ -464,9 +467,30 @@ export function createWalk(ctx) {
   }
   const chibiState = {};
   // 場景是暖黃太陽＋暗橄欖地色，背光面會掉到貼圖亮度四成多、又被染成橘棕（Allen：像猴子）。用貼圖自發光補暗部，保留受光明暗
-  const NOVICE_GLOW = 0.55;
+  // （改成 PVC 材質後，暗部主要由攝影棚環境光補，自發光降低）
+  const NOVICE_GLOW = 0.28;
   // Pixal3D 貼圖的膚色本身比公仔照深、偏黃（約 193/156/114 vs 211/172/139），再被暖陽染橘；用偏冷偏亮的色調抵銷
   const NOVICE_TINT = new THREE.Color().setRGB(1.0, 1.04, 1.22);
+  // PVC 公仔噴漆質感：半霧面底漆＋一層細緻的透明亮光漆（clearcoat），反射柔和的攝影棚環境光（只給人偶用，不影響場景）
+  let figureEnv = null;
+  function getFigureEnv() {
+    if (!figureEnv) {
+      const pm = new THREE.PMREMGenerator(ctx.renderer);
+      figureEnv = pm.fromScene(new RoomEnvironment(), 0.04).texture;
+      pm.dispose();
+    }
+    return figureEnv;
+  }
+  function pvcMaterial(map) {
+    return new THREE.MeshPhysicalMaterial({
+      map, color: NOVICE_TINT, emissive: NOVICE_TINT, emissiveMap: map, emissiveIntensity: NOVICE_GLOW,
+      metalness: 0, roughness: 0.62,          // 底漆：噴塗的細緻霧面（實物是柔霧緞面，不是亮面）
+      specularIntensity: 0.4,
+      clearcoat: 0.22, clearcoatRoughness: 0.38,   // 表層：很薄的一層緞面光，邊緣淡淡的高光
+      envMap: getFigureEnv(), envMapIntensity: 0.5,
+      side: THREE.DoubleSide,
+    });
+  }
   // 頭部網格平滑（TRELLIS 有時在光頭上生出顆粒）：同位置的頂點（貼圖接縫）當成同一點，鄰點平均 n 輪
   function smoothAbove(g, y0, n) {
     const p = g.attributes.position, idx = g.index.array, key = new Map(), grp = new Int32Array(p.count);
@@ -515,7 +539,8 @@ export function createWalk(ctx) {
       p.setUsage(THREE.DynamicDrawUsage);
       // 只用模型的顏色貼圖：不用金屬度（沒有環境貼圖時會變黑），也不用法線貼圖（光頭會出現顆粒、像螺髮）
       const map = cfg.warmSkin && sm.map ? calmSkin(sm.map) : sm.map;
-      const base = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ map, color: NOVICE_TINT, emissive: NOVICE_TINT, emissiveMap: map, emissiveIntensity: NOVICE_GLOW, side: THREE.DoubleSide }));
+      if (map) map.anisotropy = ctx.renderer.capabilities.getMaxAnisotropy();
+      const base = new THREE.Mesh(g, pvcMaterial(map));
       base.castShadow = true; base.frustumCulled = false;   // 頂點會動，包圍球不更新
       const n = novices[kind];
       for (const ch of [...n.children]) n.remove(ch);
