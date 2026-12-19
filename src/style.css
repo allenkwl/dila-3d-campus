@@ -182,3 +182,7 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink);
   .walk-tip { display: none; }
   .walk-near { bottom: 40px; left: auto; right: 16px; transform: none; }
 }
+
+.walk-jump { position: absolute; right: 22px; bottom: 120px; z-index: 3; width: 76px; height: 76px; border-radius: 50%;
+  border: 1px solid rgba(255,255,255,.5); background: rgba(40,40,40,.35); color: #fff; font-size: 20px; touch-action: none; }
+.walk-jump[hidden] { display: none; }

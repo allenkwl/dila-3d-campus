@@ -1,5 +1,5 @@
 // ---------- 散步模式 ----------
-// 第三人稱：鏡頭跟在人物後面。電腦用 WASD／方向鍵走、Shift 跑；手機用左下搖桿；點地面會自己找路走過去。
+// 第三人稱：鏡頭跟在人物後面。電腦用 WASD／方向鍵走、Shift 跑、空白鍵跳；手機用左下搖桿；點地面會自己找路走過去。
 // 碰撞用 1 公尺格網：建物、水體、溪流、樹幹、特殊造型（塔、鐘亭柱、大石、雀榕、隧道土丘）不能穿過；
 // 大願橋橋面與圓通海印隧道內另有高度。進入時只在人物附近換上細緻的樹、收緊陰影範圍、地面加細紋。
 import * as THREE from 'three';
@@ -171,8 +171,10 @@ export function createWalk(ctx) {
     return k >= 0 && walkable(grid[k]);
   }
   // 人物半徑 0.3 公尺：中心與四邊都要能站
-  function canMove(x0, z0, x1, z1) {
+  // feet：跳在半空中時腳底的高度；落點不比腳底高，就能跨上平台邊、陡坡、矮牆（建物、水面仍然不行）
+  function canMove(x0, z0, x1, z1, feet) {
     for (const [ox, oz] of [[0, 0], [0.3, 0], [-0.3, 0], [0, 0.3], [0, -0.3]]) if (!canStand(x1 + ox, z1 + oz)) return false;
+    if (feet != null && walkY(x1, z1) <= feet + 0.15) return true;
     // 圖資館門前平台、石階、水泥路：只能從階梯或路面上下，不能從邊緣一步跨上去
     if (LE && (LE.heightAt(x0, z0) != null || LE.heightAt(x1, z1) != null)) return Math.abs(walkY(x1, z1) - walkY(x0, z0)) < 0.6;
     if (special(x0, z0) || special(x1, z1)) {
@@ -933,13 +935,14 @@ export function createWalk(ctx) {
   const coarse = matchMedia('(pointer: coarse)').matches;
   hud.innerHTML = `
     <div class="walk-bar">
-      <span class="walk-tip">${coarse ? '左下搖桿走路・拖曳畫面環顧（往上拖抬頭看天）・點地面走過去' : 'WASD／方向鍵走・Shift 跑・V 換人偶・拖曳或雙指滑動環顧（往上拖抬頭看天）・R F 抬頭低頭・點地面走過去'}</span>
+      <span class="walk-tip">${coarse ? '左下搖桿走路・拖曳畫面環顧（往上拖抬頭看天）・點地面走過去' : 'WASD／方向鍵走・Shift 跑・空白鍵跳・V 換人偶・拖曳或雙指滑動環顧（往上拖抬頭看天）・R F 抬頭低頭・點地面走過去'}</span>
       <button class="walk-trail" hidden>沿步道走</button>
       <button class="walk-novice" title="切換人偶：慈悲小沙彌／智慧小沙彌／校長（V）"></button>
       <button class="walk-exit">結束散步${coarse ? '' : '（Esc）'}</button>
     </div>
     <button class="walk-near" hidden></button>
-    <div class="walk-joy" ${coarse ? '' : 'hidden'}><div class="walk-knob"></div></div>`;
+    <div class="walk-joy" ${coarse ? '' : 'hidden'}><div class="walk-knob"></div></div>
+    <button class="walk-jump" ${coarse ? '' : 'hidden'} aria-label="跳">跳</button>`;
   hud.hidden = true;
   mapEl.append(hud);
   const noviceBtn = hud.querySelector('.walk-novice');
@@ -1045,6 +1048,9 @@ export function createWalk(ctx) {
   let heading = 0, phase = 0, yaw = 0, pitch = 0.32, dist = 8, path = null, pathLabel = '';
   const PITCH_MIN = -1.1, CAM_LOW = 0.04;   // pitch < CAM_LOW：鏡頭貼在人物後方、改成抬頭往上看
   let lastUser = 0, intro = null, nearPlace = null, last = 0;
+  let air = false, vy = 0;   // 跳躍：在半空中、往上的速度（公尺／秒）
+  const JUMP_V = 6.8, GRAV = 14;   // 約跳 1.65 公尺高、1 秒落地：圖書館門前平台邊（1.2～1.8 公尺）跳得上去
+  const jump = () => { if (!air && chat.hidden) { air = true; vy = JUMP_V; } };
   const keys = new Set(), joy = { x: 0, y: 0, on: false };
   const saved = {};
   const state = { active: false, labelRange: LABEL_RANGE };
@@ -1206,6 +1212,7 @@ export function createWalk(ctx) {
     if (e.code === 'Enter' && nearAction) { nearAction(); e.preventDefault(); e.stopImmediatePropagation(); return; }
     if (e.code === 'Enter' && nearPlace) { openModal(nearPlace.id); e.preventDefault(); return; }
     if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') keys.add('run');
+    else if (e.code === 'Space') { if (!e.repeat) jump(); e.preventDefault(); }
     else if (e.code === 'KeyV') toggleNovice();
     else if (e.code === 'KeyQ') { yaw += 0.12; lastUser = performance.now(); }
     else if (e.code === 'KeyE') { yaw -= 0.12; lastUser = performance.now(); }
@@ -1288,6 +1295,7 @@ export function createWalk(ctx) {
   const joyEnd = () => { joy.on = false; joy.x = joy.y = 0; knob.style.transform = ''; };
   joyEl.addEventListener('pointerup', joyEnd);
   joyEl.addEventListener('pointercancel', joyEnd);
+  hud.querySelector('.walk-jump').addEventListener('pointerdown', (e) => { jump(); e.preventDefault(); e.stopPropagation(); });
 
   // ---------- 每格更新 ----------
   const SUN_DIR = new THREE.Vector3(-600, 900, 500).normalize();
@@ -1318,7 +1326,7 @@ export function createWalk(ctx) {
     vel.x += (ix * sp - vel.x) * k; vel.y += (iz * sp - vel.y) * k;
     const nx = pos.x + vel.x * dt, nz = pos.z + vel.y * dt;
     let moved = 0;
-    const mv = roomScene ? (a, b, c, d) => room.canMove(a, b, c, d, pos.y) : canMove;
+    const mv = roomScene ? (a, b, c, d) => room.canMove(a, b, c, d, pos.y) : (a, b, c, d) => canMove(a, b, c, d, air ? pos.y : undefined);
     if (!chat.hidden) vel.set(0, 0);
     else if (mv(pos.x, pos.z, nx, nz)) { moved = Math.hypot(nx - pos.x, nz - pos.z); pos.x = nx; pos.z = nz; }
     else if (mv(pos.x, pos.z, nx, pos.z)) { moved = Math.abs(nx - pos.x); pos.x = nx; vel.y *= 0.5; }
@@ -1335,7 +1343,10 @@ export function createWalk(ctx) {
       if (d < 1.6 && !doorLock && moved > 0) { doorLock = true; enterRoom(); }
     }
     const gy = roomScene ? room.heightAt(pos.x, pos.z, pos.y) : walkY(pos.x, pos.z);
-    pos.y += (gy - pos.y) * (1 - Math.exp(-dt * 18));
+    if (air) {   // 跳起來：重力拉回，碰到地面就落地
+      vy -= GRAV * dt; pos.y += vy * dt;
+      if (pos.y <= gy && vy < 0) { pos.y = gy; air = false; vy = 0; }
+    } else pos.y += (gy - pos.y) * (1 - Math.exp(-dt * 18));
     // 轉身、擺手擺腳
     const speed = moved / Math.max(dt, 1e-4);
     if (speed > 0.2) {
@@ -1434,5 +1445,5 @@ export function createWalk(ctx) {
   function afterStyle() { if (state.active) { snapshotTrees(); updateNearTrees(true); applyFog(); } }
   function faceNorth() { yaw = 0; lastUser = performance.now(); }
 
-  return Object.assign(state, { enter, exit, update, teleport, goTo, enterRoom, beforeStyle, afterStyle, faceNorth, walkY, get pos() { return pos; } });
+  return Object.assign(state, { enter, exit, update, teleport, goTo, enterRoom, beforeStyle, afterStyle, faceNorth, walkY, canMove, get pos() { return pos; } });
 }
