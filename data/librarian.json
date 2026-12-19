@@ -1,0 +1,6 @@
+{
+  "_說明": "服務台「問賴伯瑞」的後端。endpoint 留空＝用館內簡介回答。H200 申請好對外 HTTPS 網域後填入，例如 {\"type\":\"openai\",\"endpoint\":\"https://…/v1/chat/completions\",\"model\":\"qwen3.8-27b\"}",
+  "type": "openai",
+  "endpoint": "",
+  "model": "qwen3.8-27b"
+}

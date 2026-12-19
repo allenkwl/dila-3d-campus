@@ -15,6 +15,7 @@ const LABEL_RANGE = 260;
 
 export function createWalk(ctx) {
   const { scene, camera, controls, canvas, G, groundY, data, buildings, places, openModal, modal, sun } = ctx;
+  const LE = ctx.libraryEntrance;
   const X0 = G.x0, Z0 = G.z0, NX = Math.floor(((G.nx - 1) * G.step) / CELL), NZ = Math.floor(((G.nz - 1) * G.step) / CELL);
   const grid = new Uint8Array(NX * NZ);
   const paved = new Uint8Array(NX * NZ);   // 道路、步道（不長草）
@@ -121,6 +122,7 @@ export function createWalk(ctx) {
         }
       }
     }
+    for (const [x, z, r] of LE?.obstacles || []) fillDisc(x, z, r, OBST);   // 圖資館雨庇柱
     if (tunnel) {
       const [a, b] = tunnel.path, A = [a[0], a[2]], B = [b[0], b[2]];
       fillRect(A, B, tunnel.W / 2, OBST);
@@ -158,6 +160,8 @@ export function createWalk(ctx) {
       const t = Math.min(1, Math.max(0, ((x - a[0]) * dx + (z - a[2]) * dz) / L2));
       return a[1] + (b[1] - a[1]) * t + 0.3;
     }
+    const ey = LE?.heightAt(x, z);   // 圖資館門前平台、石階
+    if (ey != null) return Math.max(ey, groundY(x, z));
     const l = k >= 0 ? lift[k] : 0;
     return groundY(x, z) + (l === 2 ? 0.4 : l === 1 && ctx.roadsVisible() ? 0.35 : 0);
   }
@@ -950,6 +954,89 @@ export function createWalk(ctx) {
   marker.visible = false;
   scene.add(marker);
 
+  // ---------- 圖書資訊館館內（另一個場景；走到大門就換過去） ----------
+  let room = null, roomScene = null, nearAction = null, doorLock = false;
+  const fadeEl = document.createElement('div');
+  fadeEl.className = 'walk-fade';
+  mapEl.append(fadeEl);
+  const fade = (fn) => {
+    fadeEl.classList.add('on');
+    setTimeout(() => { fn(); requestAnimationFrame(() => fadeEl.classList.remove('on')); }, 380);
+  };
+  function enterRoom() {
+    if (roomScene) return;
+    if (!room) room = ctx.libMod.createLibraryRoom(ctx.renderer);
+    path = null; vel.set(0, 0); keys.clear(); marker.visible = false;
+    fade(() => {
+      roomScene = state.roomScene = room.scene;
+      room.scene.add(hero, marker);
+      pos.set(room.spawn.x, 0, room.spawn.z);
+      heading = Math.PI; yaw = 0; pitch = 0.2; dist = Math.min(dist, 4.5);
+      hero.rotation.y = heading;
+      intro = null;
+      tip.dataset.out = tip.textContent;
+      tip.textContent = '圖書資訊館・走到左邊服務台可以問賴伯瑞・往回走出大門回到戶外';
+      nearPlace = null; nearAction = null; nearBtn.hidden = true; trailBtn.hidden = true;
+    });
+  }
+  function leaveRoom(instant = false) {
+    if (!roomScene) return;
+    const go = () => {
+      closeChat();
+      roomScene = state.roomScene = null;
+      scene.add(hero, marker);
+      const d = LE.door;
+      setHero(d.x + d.nx * 3, d.z + d.nz * 3);
+      heading = Math.atan2(d.nx, d.nz); yaw = heading + Math.PI; pitch = 0.25; dist = 8;
+      hero.rotation.y = heading;
+      path = null; vel.set(0, 0); doorLock = true;
+      treeAt = null; grassAt = null;
+      if (tip.dataset.out) tip.textContent = tip.dataset.out;
+      nearAction = null; nearBtn.hidden = true;
+    };
+    if (instant) go(); else fade(go);
+  }
+  // 問答框（遊戲對話框樣式）
+  const chat = document.createElement('div');
+  chat.className = 'lib-chat';
+  chat.hidden = true;
+  chat.innerHTML = `
+    <div class="lib-chat-head"><span class="lib-chat-face">📚</span><b>賴伯瑞</b><span class="lib-chat-role">圖書資訊館・服務台</span><button class="lib-chat-x" title="關閉（Esc）">✕</button></div>
+    <div class="lib-chat-log"></div>
+    <form class="lib-chat-form"><input placeholder="想問什麼？例如：心經影壁是什麼？" maxlength="300"><button>問</button></form>`;
+  mapEl.append(chat);
+  const chatLog = chat.querySelector('.lib-chat-log'), chatIn = chat.querySelector('input');
+  const history = [];
+  const say = (who, text) => {
+    const p = document.createElement('div');
+    p.className = `lib-msg ${who}`;
+    p.textContent = text;
+    chatLog.append(p);
+    chatLog.scrollTop = chatLog.scrollHeight;
+    return p;
+  };
+  function openChat() {
+    if (!chat.hidden) return;
+    chat.hidden = false; keys.clear(); vel.set(0, 0); path = null;
+    if (!chatLog.children.length) say('bot', `${AVATAR_LABEL[novice].replace(/^\S+\s/, '')}你好！我是館員賴伯瑞，有什麼想問圖書館的嗎？`);
+    setTimeout(() => chatIn.focus(), 50);
+  }
+  function closeChat() { chat.hidden = true; chatIn.blur(); }
+  chat.querySelector('.lib-chat-x').addEventListener('click', closeChat);
+  chatIn.addEventListener('keydown', (e) => { if (e.key === 'Escape') { closeChat(); e.stopPropagation(); } });
+  chat.querySelector('form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const q = chatIn.value.trim();
+    if (!q) return;
+    chatIn.value = '';
+    say('me', q);
+    const wait = say('bot wait', '賴伯瑞想一下…');
+    const a = await ctx.libMod.askLibrarian(q, history, ctx.withV);
+    wait.remove();
+    say('bot', a);
+    history.push({ role: 'user', content: q }, { role: 'assistant', content: a });
+  });
+
   // ---------- 狀態 ----------
   const pos = new THREE.Vector3(), vel = new THREE.Vector2();
   let heading = 0, phase = 0, yaw = 0, pitch = 0.32, dist = 8, path = null, pathLabel = '';
@@ -997,6 +1084,7 @@ export function createWalk(ctx) {
   }
   function exit() {
     if (!state.active) return;
+    leaveRoom(true);
     state.active = false;
     hero.visible = false; marker.visible = false; hud.hidden = true;
     mapEl.classList.remove('walking');
@@ -1026,7 +1114,18 @@ export function createWalk(ctx) {
   function showMap() { requestAnimationFrame(() => { if (mapEl.getBoundingClientRect().top < 0) mapEl.scrollIntoView({ block: 'start' }); }); }
   function teleport(p) {
     // 站在地標前方一段距離、面向地標；建物要退遠一點才看得到全貌，優先站在路上
+    leaveRoom(true);
     const b = p.osm ? buildings.find((x) => x.id === p.osm) : null;
+    if (p.id === 'library' && LE) {   // 圖資館：站在雀榕旁、面向大門
+      const d = LE.door;
+      setHero(d.x + d.nx * 11, d.z + d.nz * 11);
+      yaw = Math.atan2(d.nx, d.nz); pitch = 0.2;
+      heading = yaw + Math.PI; hero.rotation.y = heading;
+      path = null; vel.set(0, 0); treeAt = null; grassAt = null;
+      intro = { t0: performance.now(), pos: camera.position.clone(), tgt: controls.target.clone() };
+      showMap();
+      return;
+    }
     if (p.id === 'great-vow-bridge' && deck.length) {   // 大願橋：直接站上橋頭、面向橋
       const a = deck[6], c = deck[12];
       setHero(a.x, a.z);
@@ -1093,13 +1192,15 @@ export function createWalk(ctx) {
   }
   trailBtn.addEventListener('click', walkTrail);
   hud.querySelector('.walk-exit').addEventListener('click', exit);
-  nearBtn.addEventListener('click', () => nearPlace && openModal(nearPlace.id));
+  nearBtn.addEventListener('click', () => (nearAction ? nearAction() : nearPlace && openModal(nearPlace.id)));
 
   // ---------- 輸入 ----------
   const MOVE = { KeyW: 'f', ArrowUp: 'f', KeyS: 'b', ArrowDown: 'b', KeyA: 'l', ArrowLeft: 'l', KeyD: 'r', ArrowRight: 'r' };
   addEventListener('keydown', (e) => {
     if (!state.active || !modal.hidden || e.target.closest?.('input, textarea')) return;
+    if (e.code === 'Escape' && !chat.hidden) { closeChat(); e.stopImmediatePropagation(); return; }
     if (e.code === 'Escape') { exit(); e.stopImmediatePropagation(); return; }
+    if (e.code === 'Enter' && nearAction) { nearAction(); e.preventDefault(); e.stopImmediatePropagation(); return; }
     if (e.code === 'Enter' && nearPlace) { openModal(nearPlace.id); e.preventDefault(); return; }
     if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') keys.add('run');
     else if (e.code === 'KeyV') toggleNovice();
@@ -1146,8 +1247,13 @@ export function createWalk(ctx) {
       const r = canvas.getBoundingClientRect();
       const ray = new THREE.Raycaster();
       ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), camera);
-      const hit = ray.intersectObjects(ctx.pickTargets(), false)[0];
-      if (hit) goTo(hit.point.x, hit.point.z);
+      if (roomScene) {   // 館內：直接朝點的位置走（碰到東西就停）
+        const hit = ray.intersectObject(room.floor, false)[0];
+        if (hit) { path = [[hit.point.x, hit.point.z]]; pathLabel = ''; marker.position.set(hit.point.x, 0.03, hit.point.z); marker.visible = true; }
+      } else {
+        const hit = ray.intersectObjects(ctx.pickTargets(), false)[0];
+        if (hit) goTo(hit.point.x, hit.point.z);
+      }
     }
     downAt = null;
   };
@@ -1209,11 +1315,23 @@ export function createWalk(ctx) {
     vel.x += (ix * sp - vel.x) * k; vel.y += (iz * sp - vel.y) * k;
     const nx = pos.x + vel.x * dt, nz = pos.z + vel.y * dt;
     let moved = 0;
-    if (canMove(pos.x, pos.z, nx, nz)) { moved = Math.hypot(nx - pos.x, nz - pos.z); pos.x = nx; pos.z = nz; }
-    else if (canMove(pos.x, pos.z, nx, pos.z)) { moved = Math.abs(nx - pos.x); pos.x = nx; vel.y *= 0.5; }
-    else if (canMove(pos.x, pos.z, pos.x, nz)) { moved = Math.abs(nz - pos.z); pos.z = nz; vel.x *= 0.5; }
+    const mv = roomScene ? room.canMove : canMove;
+    if (!chat.hidden) vel.set(0, 0);
+    else if (mv(pos.x, pos.z, nx, nz)) { moved = Math.hypot(nx - pos.x, nz - pos.z); pos.x = nx; pos.z = nz; }
+    else if (mv(pos.x, pos.z, nx, pos.z)) { moved = Math.abs(nx - pos.x); pos.x = nx; vel.y *= 0.5; }
+    else if (mv(pos.x, pos.z, pos.x, nz)) { moved = Math.abs(nz - pos.z); pos.z = nz; vel.x *= 0.5; }
     else { vel.set(0, 0); if (path) { path = null; marker.visible = false; } }
-    const gy = walkY(pos.x, pos.z);
+    // 圖資館：靠近大門自動門打開，走到門口就進館；館內走回門口就出來
+    if (roomScene) {
+      room.update(dt, now, pos.x, pos.z);
+      if (room.atExit(pos.x, pos.z) && vel.y > 0.3) leaveRoom();
+    } else if (LE) {
+      const d = Math.hypot(pos.x - LE.door.x, pos.z - LE.door.z);
+      LE.setDoorOpen(d < 6 ? 1 : 0, dt);
+      if (d > 3) doorLock = false;
+      if (d < 1.6 && !doorLock && moved > 0) { doorLock = true; enterRoom(); }
+    }
+    const gy = roomScene ? 0 : walkY(pos.x, pos.z);
     pos.y += (gy - pos.y) * (1 - Math.exp(-dt * 18));
     // 轉身、擺手擺腳
     const speed = moved / Math.max(dt, 1e-4);
@@ -1252,13 +1370,14 @@ export function createWalk(ctx) {
     let dd = dist;
     const cp = Math.max(pitch, CAM_LOW), lookUp = Math.max(0, CAM_LOW - pitch);
     const ox = Math.sin(yaw) * Math.cos(cp), oy = Math.sin(cp), oz = Math.cos(yaw) * Math.cos(cp);
-    for (let t = 0.6; t <= dist; t += 0.4) {
+    for (let t = 0.6; t <= dist && !roomScene; t += 0.4) {
       const x = camTgt.x + ox * t, y = camTgt.y + oy * t, z = camTgt.z + oz * t, kk = idx(x, z);
       const code = kk >= 0 ? grid[kk] : 0;
       if ((code >= BLD && y < tops[code - BLD] + 0.5) || y < groundY(x, z) + 0.3) { dd = Math.max(1.2, t - 0.5); break; }
     }
     camWant.set(camTgt.x + ox * dd, camTgt.y + oy * dd, camTgt.z + oz * dd);
-    camWant.y = Math.max(camWant.y, walkY(camWant.x, camWant.z) + 0.35);
+    if (roomScene) room.clampCam(camWant);
+    else camWant.y = Math.max(camWant.y, walkY(camWant.x, camWant.z) + 0.35);
     if (intro) {
       const t = Math.min(1, (now - intro.t0) / 1300), e = t * t * (3 - 2 * t);
       camera.position.lerpVectors(intro.pos, camWant, e);
@@ -1272,6 +1391,17 @@ export function createWalk(ctx) {
       const hd = Math.hypot(camTgt.x - camera.position.x, camTgt.z - camera.position.z) || 1;
       camera.lookAt(camTgt.x, camTgt.y + Math.tan(Math.min(lookUp, 1.35)) * hd, camTgt.z);
     } else camera.lookAt(controls.target);
+    if (roomScene) {   // 館內：只看服務台
+      if (marker.visible) marker.rotation.z += dt;
+      const na = room.nearCounter(pos.x, pos.z) ? openChat : null;
+      if (na !== nearAction) {
+        nearAction = na;
+        nearBtn.hidden = !na;
+        if (na) nearBtn.innerHTML = `<b>服務台・賴伯瑞</b><span>問問題${coarse ? '' : '（Enter）'}</span>`;
+      }
+      trailBtn.hidden = true;
+      return;
+    }
     sky.position.copy(camera.position);
     // 陰影只算人物附近，比較清楚
     sun.target.position.set(pos.x, pos.y, pos.z);
@@ -1301,5 +1431,5 @@ export function createWalk(ctx) {
   function afterStyle() { if (state.active) { snapshotTrees(); updateNearTrees(true); applyFog(); } }
   function faceNorth() { yaw = 0; lastUser = performance.now(); }
 
-  return Object.assign(state, { enter, exit, update, teleport, beforeStyle, afterStyle, faceNorth, walkY, get pos() { return pos; } });
+  return Object.assign(state, { enter, exit, update, teleport, goTo, enterRoom, beforeStyle, afterStyle, faceNorth, walkY, get pos() { return pos; } });
 }

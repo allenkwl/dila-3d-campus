@@ -15,6 +15,8 @@ const withV = (u) => (V ? `${u}?v=${V}` : u);
 const getJSON = (u) => fetch(withV(u)).then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
 // 分段載入：先拿校區核心資料就開始畫；照片、說明、外圍地形與空拍圖都在背景補上
 const data = await getJSON('data/campus.json');
+// 圖書資訊館大門與館內（src/library.js）
+const libMod = await import(`./library.js${V ? `?v=${V}` : ''}`);
 let details = {}, photos = {};
 getJSON('data/details.json').then((d) => { details = d; });
 getJSON('data/photos.json').then((d) => { photos = d; });
@@ -480,6 +482,10 @@ for (const x of data.extras || []) {
     extraGroup.add(g);
   }
 }
+
+// 圖書資訊館：弧形大門、雨庇、石階、招牌
+const libraryEntrance = libMod.makeLibraryEntrance(groundY);
+extraGroup.add(libraryEntrance.group);
 
 /** 圓通海印隧道：兩端擋土牆開圓拱洞口（白色拱圈、題字匾），中間半圓筒。path 兩點為兩端洞口。 */
 function makeTunnel(x) {
@@ -1303,7 +1309,7 @@ function updateLabels() {
   const shown = [];
   const cand = places.map((p) => {
     v.copy(p.pos).project(camera);
-    const ok = v.z < 1 && Math.abs(v.x) < 1.1 && Math.abs(v.y) < 1.1 && (!walk?.active || p.pos.distanceTo(camera.position) < walk.labelRange);
+    const ok = !walk?.roomScene && v.z < 1 && Math.abs(v.x) < 1.1 && Math.abs(v.y) < 1.1 && (!walk?.active || p.pos.distanceTo(camera.position) < walk.labelRange);
     return { p, x: (v.x * 0.5 + 0.5) * w, y: (-v.y * 0.5 + 0.5) * h, z: v.z, ok };
   }).sort((a, b) => (b.p === current) - (a.p === current) || a.z - b.z);
   for (const c of cand) {
@@ -1344,7 +1350,7 @@ function tick(now) {
     clampView();
   }
   updateCompass();
-  renderer.render(scene, camera);
+  renderer.render(walk?.roomScene || scene, camera);
   updateLabels();
   requestAnimationFrame(tick);
 }
@@ -1358,7 +1364,7 @@ async function startWalk() {
     const m = await import(`./walk.js${V ? `?v=${V}` : ''}`);
     walk = m.createWalk({
       scene, camera, controls, renderer, canvas, G, groundY, withV, data, buildings, places, openModal, modal, sun, flyTo,
-      treeSets, terrainMats: [photoMat, plainMat], roadsVisible: () => roadMesh.visible || walkRoads[0]?.visible, walkRoads,
+      libMod, libraryEntrance, treeSets, terrainMats: [photoMat, plainMat], roadsVisible: () => roadMesh.visible || walkRoads[0]?.visible, walkRoads,
       pickTargets: () => [terrain, ...trailMeshes, ...walkRoads, ...(bridgeGroup ? bridgeGroup.children : []), wallMesh, roofMesh, ...facadeMeshes],
     });
   }
