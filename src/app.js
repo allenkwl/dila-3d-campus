@@ -19,6 +19,7 @@ const data = await getJSON('data/campus.json');
 const libMod = await import(`./library.js${V ? `?v=${V}` : ''}`);
 // 綜合大樓中庭大樓梯、二樓柱廊與資訊與傳播組（src/general.js）
 const genMod = await import(`./general.js${V ? `?v=${V}` : ''}`);
+const gymMod = await import(`./gym.js${V ? `?v=${V}` : ''}`);
 let details = {}, photos = {};
 getJSON('data/details.json').then((d) => { details = d; });
 getJSON('data/photos.json').then((d) => { photos = d; });
@@ -493,6 +494,8 @@ const libraryEntrance = libMod.makeLibraryEntrance(groundY, data);
 extraGroup.add(libraryEntrance.group);
 const generalEntrance = genMod.makeGeneralEntrance(groundY);
 extraGroup.add(generalEntrance.group);
+const gymEntrance = gymMod.makeGymEntrance(groundY);   // 揚生館 3F 多功能球場
+extraGroup.add(gymEntrance.group);
 
 /** 圓通海印隧道：兩端擋土牆開圓拱洞口（白色拱圈、題字匾），中間半圓筒。path 兩點為兩端洞口。 */
 function makeTunnel(x) {
@@ -802,7 +805,7 @@ const places = data.places.map((p) => {
   return { ...p, el, pos: new THREE.Vector3(p.x, p.y + 2, p.z) };
 });
 // 散步模式可以走進去的景點：列表裡換顏色、排在分類最上面（之後人事、學務、教務等處室做好再加進來）
-const ENTERABLE = new Set(['library', 'general']);
+const ENTERABLE = new Set(['library', 'general', 'gym']);
 for (const p of places) if (ENTERABLE.has(p.id)) p.el.classList.add('enter');
 const listEl = $('#list');
 for (const group of Object.keys(GROUP_COLORS)) {
@@ -1375,7 +1378,7 @@ async function startWalk() {
     const m = await import(`./walk.js${V ? `?v=${V}` : ''}`);
     walk = m.createWalk({
       scene, camera, controls, renderer, canvas, G, groundY, withV, data, buildings, places, openModal, modal, sun, flyTo,
-      libMod, libraryEntrance, genMod, generalEntrance, treeSets, terrainMats: [photoMat, plainMat], roadsVisible: () => roadMesh.visible || walkRoads[0]?.visible, walkRoads,
+      libMod, libraryEntrance, genMod, generalEntrance, gymMod, gymEntrance, treeSets, terrainMats: [photoMat, plainMat], roadsVisible: () => roadMesh.visible || walkRoads[0]?.visible, walkRoads,
       pickTargets: () => [terrain, ...trailMeshes, ...walkRoads, ...(bridgeGroup ? bridgeGroup.children : []), wallMesh, roofMesh, ...facadeMeshes],
     });
   }
