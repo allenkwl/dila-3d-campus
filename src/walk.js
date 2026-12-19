@@ -17,7 +17,7 @@ export function createWalk(ctx) {
   const { scene, camera, controls, canvas, G, groundY, data, buildings, places, openModal, modal, sun } = ctx;
   const LE = ctx.libraryEntrance;
   // 可以走進去的室內：圖書館、綜合大樓二樓資訊組。每個入口提供 heightAt／obstacles／door／setDoorOpen，室內場景與櫃台問答另外設定
-  const ENTS = [LE, ctx.generalEntrance].filter(Boolean);
+  const ENTS = [LE, ctx.generalEntrance, ...(ctx.generalEntrance?.extra || [])].filter(Boolean);
   const SITES = {
     library: { make: (r) => ctx.libMod.createLibraryRoom(r), tip: '圖書館・走到左邊服務台可以問賴伯瑞・往回走出大門回到戶外',
       face: '📚', name: '賴伯瑞', role: '圖書館・服務台', btn: '服務台・賴伯瑞', placeholder: '想問什麼？例如：心經影壁是什麼？',
@@ -27,6 +27,10 @@ export function createWalk(ctx) {
       face: '💻', name: '資訊組長', role: '綜合大樓 2F・資訊與傳播組', btn: '資訊組長', placeholder: '想問什麼？例如：Wi-Fi 怎麼連？忘記密碼怎麼辦？',
       greet: () => `${AVATAR_LABEL[novice].replace(/^\S+\s/, '')}你好！我是資訊與傳播組組長。帳號密碼、Wi-Fi、VPN、儲存雲、印表機，有問題都可以問我。`,
       ask: (q, h) => ctx.genMod.askItLead(q, h, ctx.withV) },
+    hrstairs: { make: (r) => ctx.genMod.createHrStairs(r), tip: '綜合大樓樓梯間・上樓到 4F，右手邊是人事室・走到服務台可以問人事問題・回到 2F 走出門回柱廊',
+      face: '🗂️', name: '人事室', role: '綜合大樓 4F・人事室', btn: '人事室', placeholder: '想問什麼？例如：請假表單在哪？健檢怎麼預約？',
+      greet: () => `${AVATAR_LABEL[novice].replace(/^\S+\s/, '')}你好！這裡是人事室。差勤、勞健保、福利、表單、心理諮商補助，都可以問我。`,
+      ask: (q, h) => ctx.genMod.askHr(q, h, ctx.withV) },
   };
   const entAt = (x, z) => { for (const E of ENTS) { const y = E.heightAt(x, z); if (y != null) return y; } return null; };
   const X0 = G.x0, Z0 = G.z0, NX = Math.floor(((G.nx - 1) * G.step) / CELL), NZ = Math.floor(((G.nz - 1) * G.step) / CELL);
@@ -1399,7 +1403,7 @@ export function createWalk(ctx) {
     // 圖資館：靠近大門自動門打開，走到門口就進館；館內走回門口就出來
     if (roomScene) {
       room.update(dt, now, pos.x, pos.z);
-      if (room.atExit(pos.x, pos.z) && vel.y > 0.3) leaveRoom();
+      if (room.atExit(pos.x, pos.z, pos.y) && vel.y > 0.3) leaveRoom();
     } else {
       let far = true;
       for (const E of ENTS) {

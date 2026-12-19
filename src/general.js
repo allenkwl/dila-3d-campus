@@ -242,7 +242,7 @@ export function makeGeneralEntrance(groundY) {
   const leaves = [-1, 1].map((sg) => ({ m: box(1.36, 2.5, 0.05, doorMat, GEN.doorS + sg * 0.68, D0 + 0.08, F + 1.27), sg }));
   const signM = new THREE.Mesh(new THREE.PlaneGeometry(2.8, 0.6), new THREE.MeshBasicMaterial({ map: signTex('資訊與傳播組', 'Information & Communication') }));
   place(signM, GEN.doorS, D0 + 0.12, F + 3.15);
-  // 第四根柱子過去：室內樓梯間（示意：深色開口＋綠色標示）
+  // 第四根柱子過去：室內樓梯間（走進去可以上 3F、4F；4F 樓梯間再過去一格是人事室）
   box(2.4, 2.7, 0.04, lam('#3a4043'), s1 - 1.3, D0 - 0.02, F + 1.35);
   const exitM = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.3), new THREE.MeshBasicMaterial({ map: signTex('樓梯', 'Stairs', '#2f6b45') }));
   place(exitM, s1 - 1.3, D0 + 0.05, F + 2.95);
@@ -268,7 +268,9 @@ export function makeGeneralEntrance(groundY) {
   // 站在樓梯下、面向樓梯
   const [vx, vz] = at(GEN.stairS, depth + run + 5);
   const view = { x: vx, z: vz, yaw: Math.atan2(N[0], N[1]) };
-  return { id: 'general', group: g, heightAt, obstacles, door, setDoorOpen, floorY: F, view };
+  const [hx, hz] = at(s1 - 1.3, 0.9);
+  const stairs = { id: 'hrstairs', heightAt: () => null, obstacles: [], door: { x: hx, z: hz, nx: N[0], nz: N[1], y: F }, setDoorOpen() {}, floorY: F };
+  return { id: 'general', group: g, heightAt, obstacles, door, setDoorOpen, floorY: F, view, extra: [stairs] };
 }
 
 // ---------- 資訊與傳播組辦公室 ----------
@@ -487,4 +489,237 @@ function localIt(c, q) {
   }
   if (best) return best.a + (best.url ? `\n\n詳細說明：${best.url}` : '');
   return c.fallback || '這題我先記下來。可以問我：帳號密碼、Wi-Fi、VPN、儲存雲、雲端桌面、新生登入、印表機、防毒軟體、視訊會議。';
+}
+
+// ---------- 樓梯間（2F→3F→4F）＋ 4F 人事室 ----------
+// Allen 說明（2026-12-19）：二樓柱廊第四格是樓梯間，可以上 3 樓、4 樓；人事室在 4 樓，樓梯間再過去一格。
+// 人事室網站：綜合大樓 4 樓。樓梯形式（雙跑折返）、人事室內部都是示意。
+const FH = 3.8;   // 樓高
+const SW = { x0: -3, x1: 3, z0: -6.2, z1: 2 };          // 樓梯間
+const HR = { x0: 3, x1: 14, z0: -6.2, z1: 5.5, y: 2 * FH, h: 3.3 };   // 4F 人事室
+const HR_DOOR = [-0.9, 1.5];                             // 4F 樓梯間通人事室的開口（z 範圍）
+const HR_COUNTER = { x0: 6, x1: 11, z: -2.2 };
+export function createHrStairs(renderer) {
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color('#d6d8d6');
+  const pm = new THREE.PMREMGenerator(renderer);
+  scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
+  pm.dispose();
+  scene.environmentIntensity = 0.5;
+  scene.add(new THREE.HemisphereLight('#f4f8ff', '#7d8080', 0.65));
+  const key = new THREE.DirectionalLight('#ffffff', 0.8);
+  key.position.set(2, 16, 8); key.target.position.set(4, 4, -2);
+  key.castShadow = true; key.shadow.mapSize.set(2048, 2048);
+  Object.assign(key.shadow.camera, { left: -12, right: 14, top: 14, bottom: -6, near: 1, far: 40 });
+  key.shadow.bias = -0.0008;
+  scene.add(key, key.target);
+  const std = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.75, metalness: 0, ...o });
+  const box = (w, h, d, mat, x, y, z) => { const m = sh(new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat)); m.position.set(x, y, z); scene.add(m); return m; };
+  const plane = (w, h, mat, x, y, z, ry = 0) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat); m.position.set(x, y, z); m.rotation.y = ry; scene.add(m); return m; };
+  const wallM = std('#cfccc4'), wallM2 = std('#c2beb5'), stepM = std('#b9b6ae'), stepM2 = std('#a9a69e'), railM = std('#6f7473', { metalness: 0.5, roughness: 0.4 });
+  const TOP = 3 * FH;
+
+  // 樓梯間外牆（西、北、南牆；東牆在 4F 開一個口通人事室）
+  box(0.2, TOP, SW.z1 - SW.z0, wallM, SW.x0 - 0.1, TOP / 2, (SW.z0 + SW.z1) / 2);
+  box(SW.x1 - SW.x0, TOP, 0.2, wallM, 0, TOP / 2, SW.z0 - 0.1);
+  box(SW.x1 - SW.x0, TOP - FH * 0.75, 0.2, wallM, 0, (TOP + FH * 0.75) / 2, SW.z1 + 0.1);   // 南牆（2F 門上方以上）
+  for (const sx of [-1, 1]) box(1.75, FH * 0.75, 0.2, wallM, sx * 2.125, FH * 0.375, SW.z1 + 0.1);   // 2F 門兩側
+  box(0.2, 2 * FH, SW.z1 - SW.z0, wallM, SW.x1 + 0.1, FH, (SW.z0 + SW.z1) / 2);                 // 東牆 2F、3F
+  box(0.2, FH, HR_DOOR[0] - SW.z0, wallM, SW.x1 + 0.1, 2.5 * FH, (SW.z0 + HR_DOOR[0]) / 2);    // 東牆 4F（開口兩側）
+  box(0.2, FH, SW.z1 - HR_DOOR[1], wallM, SW.x1 + 0.1, 2.5 * FH, (SW.z1 + HR_DOOR[1]) / 2);
+  box(0.2, FH - 2.5, HR_DOOR[1] - HR_DOOR[0], wallM, SW.x1 + 0.1, 2 * FH + 2.5 + (FH - 2.5) / 2, (HR_DOOR[0] + HR_DOOR[1]) / 2);
+  // 2F 出口：玻璃門（往外是柱廊）＋綠色出口標示
+  const glassM = new THREE.MeshStandardMaterial({ color: '#a8c0c6', transparent: true, opacity: 0.35, roughness: 0.1, metalness: 0.1 });
+  box(2.5, 2.8, 0.04, glassM, 0, 1.4, SW.z1 + 0.12);
+  plane(0.9, 0.3, new THREE.MeshBasicMaterial({ map: signTex('出口', 'Exit', '#2f6b45') }), 0, 3.0, SW.z1 - 0.01, Math.PI);
+  // 地板、平台
+  box(SW.x1 - SW.x0, 0.2, SW.z1 - SW.z0, std('#9c9a94'), 0, -0.1, (SW.z0 + SW.z1) / 2);
+  for (let f = 1; f <= 2; f++) box(SW.x1 - SW.x0, 0.25, SW.z1 + 1, stepM, 0, f * FH - 0.125, (SW.z1 - 1) / 2);   // 3F、4F 樓層平台
+  for (let f = 0; f < 2; f++) box(SW.x1 - SW.x0, 0.25, 1.2, stepM, 0, f * FH + FH / 2 - 0.125, SW.z0 + 0.6);      // 半層平台
+  // 雙跑樓梯：東半邊往北上、西半邊往南上；中間一道矮牆＋扶手
+  const NST = 12, run = 4, rise = FH / 2 / NST, tr = run / NST;
+  for (let f = 0; f < 2; f++) for (let k = 0; k < NST; k++) {
+    const yA = f * FH + (k + 1) * rise, yB = f * FH + FH / 2 + (k + 1) * rise;
+    box(2.6, rise + 0.05, tr + 0.01, k % 2 ? stepM : stepM2, 1.5, yA - (rise + 0.05) / 2, -1 - (k + 0.5) * tr);
+    box(2.6, rise + 0.05, tr + 0.01, k % 2 ? stepM : stepM2, -1.5, yB - (rise + 0.05) / 2, -5 + (k + 0.5) * tr);
+    // 樓梯底板（斜的，讓下一層看得到樓梯背面）
+  }
+  box(0.3, TOP - 0.5, 4, wallM2, 0, (TOP - 0.5) / 2, -3);
+  for (let f = 0; f < 2; f++) for (const sx of [-1, 1]) {
+    const h = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, Math.hypot(run, FH / 2), 8), railM);
+    const y0 = f * FH + (sx > 0 ? 0 : FH / 2);
+    h.position.set(sx * 0.2, y0 + FH / 4 + 0.95, -3);
+    h.rotation.x = Math.PI / 2 + (sx > 0 ? 1 : -1) * Math.atan2(FH / 2, run);
+    scene.add(h);
+  }
+  // 4F 樓梯口欄杆（東半邊往下是 3F→4F 那跑，不能走過去）
+  box(2.6, 0.05, 0.05, railM, 1.5, 2 * FH + 1.0, -1.05);
+  for (let x = 0.4; x <= 2.8; x += 0.6) box(0.04, 1.0, 0.04, railM, x, 2 * FH + 0.5, -1.05);
+  // 樓層標示
+  for (const [f, t] of [[0, '2F'], [1, '3F'], [2, '4F']]) {
+    const tex = canvasTex(256, 256, (c, w, h) => { c.fillStyle = '#2b3a40'; c.fillRect(0, 0, w, h); c.fillStyle = '#f2efe6'; c.font = 'bold 150px Georgia, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(t, w / 2, h / 2 + 6); });
+    plane(0.7, 0.7, new THREE.MeshBasicMaterial({ map: tex }), SW.x0 + 0.01, f * FH + 2.0, 0.6, Math.PI / 2);
+  }
+  // 3F：通往走廊的門（示意，沒開放）
+  box(1.6, 2.4, 0.08, std('#7b8a8f'), -1.6, FH + 1.2, SW.z1 - 0.05);
+  plane(1.3, 0.28, new THREE.MeshBasicMaterial({ map: signTex('3F 走廊', 'Corridor') }), -1.6, FH + 2.65, SW.z1 - 0.03, Math.PI);
+  // 燈
+  for (let f = 0; f < 3; f++) box(1.2, 0.05, 0.3, new THREE.MeshBasicMaterial({ color: '#fbfaf5' }), 0, f * FH + 3.5, 0.8);
+
+  // ----- 4F 人事室 -----
+  const Y = HR.y, W = HR.x1 - HR.x0, D = HR.z1 - HR.z0, MX = (HR.x0 + HR.x1) / 2, MZ = (HR.z0 + HR.z1) / 2;
+  const floorTex = canvasTex(512, 512, (c, w, h) => {
+    for (let y = 0; y < h; y += 64) for (let x = 0; x < w; x += 64) { c.fillStyle = `hsl(32, 18%, ${58 + ((x + y) / 64 % 2) * 3 + Math.random() * 2}%)`; c.fillRect(x, y, 64, 64); }
+  });
+  floorTex.wrapS = floorTex.wrapT = THREE.RepeatWrapping; floorTex.repeat.set(W / 4, D / 4);
+  const floor = sh(new THREE.Mesh(new THREE.BoxGeometry(W, 0.2, D), std('#ffffff', { map: floorTex })));
+  floor.position.set(MX, Y - 0.1, MZ); scene.add(floor);
+  box(W, 0.2, D, std('#e6e4de'), MX, Y + HR.h + 0.1, MZ);
+  box(W, HR.h, 0.2, wallM, MX, Y + HR.h / 2, HR.z0 - 0.1);
+  box(0.2, HR.h, HR.z1 - SW.z1, wallM, HR.x0 - 0.1, Y + HR.h / 2, (SW.z1 + HR.z1) / 2);   // 西牆（樓梯間以南那段）
+  box(0.2, HR.h, D, wallM, HR.x1 + 0.1, Y + HR.h / 2, MZ);
+  // 南面窗（看得到樹）
+  box(W, 0.9, 0.2, wallM, MX, Y + 0.45, HR.z1 + 0.1);
+  box(W, HR.h - 2.6, 0.2, wallM, MX, Y + 2.6 + (HR.h - 2.6) / 2, HR.z1 + 0.1);
+  const view = canvasTex(1024, 256, (c, w, h) => {
+    const g = c.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#cfe3ee'); g.addColorStop(1, '#e8f0f2'); c.fillStyle = g; c.fillRect(0, 0, w, h);
+    for (let i = 0; i < 40; i++) { c.fillStyle = `hsl(${100 + Math.random() * 30}, 30%, ${30 + Math.random() * 15}%)`; c.beginPath(); c.arc(Math.random() * w, h * 0.75 + Math.random() * h * 0.3, 30 + Math.random() * 40, 0, Math.PI * 2); c.fill(); }
+  });
+  plane(W, 1.7, new THREE.MeshBasicMaterial({ map: view }), MX, Y + 1.75, HR.z1 + 0.3, Math.PI);
+  for (let x = HR.x0 + 2.2; x < HR.x1; x += 2.2) box(0.08, 1.7, 0.1, std('#b9bcbc'), x, Y + 1.75, HR.z1 + 0.05);
+  // 門口：玻璃門框＋招牌
+  plane(2.2, 0.48, new THREE.MeshBasicMaterial({ map: signTex('人事室', 'Personnel Office') }), SW.x1 - 0.02, Y + 2.85, (HR_DOOR[0] + HR_DOOR[1]) / 2, -Math.PI / 2);
+  for (const z of HR_DOOR) box(0.1, 2.5, 0.1, std('#b9bcbc'), SW.x1 + 0.2, Y + 1.25, z);
+  // 櫃台
+  const deskM = std('#e9e3d6'), woodM = std('#a77d52');
+  box(HR_COUNTER.x1 - HR_COUNTER.x0, 1.05, 0.7, woodM, (HR_COUNTER.x0 + HR_COUNTER.x1) / 2, Y + 0.525, HR_COUNTER.z);
+  box(HR_COUNTER.x1 - HR_COUNTER.x0 + 0.1, 0.05, 0.85, deskM, (HR_COUNTER.x0 + HR_COUNTER.x1) / 2, Y + 1.08, HR_COUNTER.z);
+  const plate = canvasTex(512, 160, (c, w, h) => { c.fillStyle = '#f6f3ea'; c.fillRect(0, 0, w, h); c.fillStyle = '#3b3f40'; c.textAlign = 'center'; c.font = 'bold 60px "Noto Sans TC", sans-serif'; c.fillText('人事室服務台', w / 2, 70); c.font = '32px "Noto Sans TC", sans-serif'; c.fillText('問差勤、保險、福利、表單', w / 2, 128); });
+  plane(1.6, 0.5, new THREE.MeshBasicMaterial({ map: plate }), (HR_COUNTER.x0 + HR_COUNTER.x1) / 2, Y + 0.7, HR_COUNTER.z + 0.36);
+  box(0.5, 0.35, 0.05, std('#1d1f22'), 9.6, Y + 1.3, HR_COUNTER.z - 0.15);
+  for (let i = 0; i < 3; i++) box(0.3, 0.06, 0.22, std(['#d8d3c4', '#c9d8e6', '#e6d3c9'][i]), 7 + i * 0.4, Y + 1.13 + i * 0.0, HR_COUNTER.z + 0.1);
+  // 後面：辦公桌、檔案櫃
+  for (const [x, z] of [[6, -4.6], [9, -4.6], [12, -4.6], [12.6, -1.5]]) {
+    box(1.4, 0.05, 0.75, deskM, x, Y + 0.75, z);
+    for (const sx of [-1, 1]) box(0.05, 0.73, 0.7, std('#8c9092'), x + sx * 0.65, Y + 0.37, z);
+    box(0.5, 0.33, 0.04, std('#1d1f22'), x, Y + 1.0, z - 0.2);
+    box(0.5, 0.5, 0.5, std('#3f4a52'), x, Y + 0.45, z + 0.7);
+  }
+  for (let i = 0; i < 4; i++) box(0.9, 1.8, 0.5, std(i % 2 ? '#c8c6c0' : '#bebcb5', { metalness: 0.2 }), 4.2 + i * 0.95, Y + 0.9, HR.z0 + 0.3);
+  const leaf = new THREE.Mesh(new THREE.IcosahedronGeometry(0.45, 1), std('#4f7a45', { flatShading: true }));
+  leaf.position.set(HR.x1 - 0.6, Y + 0.95, HR.z1 - 0.6); leaf.scale.y = 1.3; scene.add(leaf);
+  box(0.45, 0.45, 0.45, std('#d8d0c0'), HR.x1 - 0.6, Y + 0.22, HR.z1 - 0.6);
+  for (let x = HR.x0 + 2; x < HR.x1; x += 3) box(1.2, 0.04, 0.4, new THREE.MeshBasicMaterial({ color: '#fbfaf5' }), x, Y + HR.h - 0.02, -1);
+
+  // 人事室同仁：Q 版小人（米色外套、長髮）
+  const npc = new THREE.Group();
+  {
+    const skin = std('#f1cdb2'), coat = std('#b88a5a'), shirt = std('#f6f3ea'), hair = std('#2a1e18');
+    const body = sh(new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.4, 0.9, 20), coat)); body.position.y = 0.75; npc.add(body);
+    const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.28, 0.12, 20), shirt); collar.position.y = 1.2; npc.add(collar);
+    const head = sh(new THREE.Mesh(new THREE.SphereGeometry(0.36, 24, 16), skin)); head.position.y = 1.55; npc.add(head);
+    const cap = new THREE.Mesh(new THREE.SphereGeometry(0.385, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2.1), hair); cap.position.y = 1.58; cap.rotation.x = -0.35; npc.add(cap);
+    const back = new THREE.Mesh(new THREE.CapsuleGeometry(0.3, 0.3, 4, 12), hair); back.position.set(0, 1.35, -0.12); back.scale.z = 0.6; npc.add(back);
+    for (const sx of [-1, 1]) {
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.035, 10, 8), std('#222')); eye.position.set(sx * 0.13, 1.57, 0.33); npc.add(eye);
+      const cheek = new THREE.Mesh(new THREE.CircleGeometry(0.05, 12), std('#f0a9a0')); cheek.position.set(sx * 0.2, 1.47, 0.325); npc.add(cheek);
+      const arm = sh(new THREE.Mesh(new THREE.CapsuleGeometry(0.09, 0.45, 4, 10), coat)); arm.position.set(sx * 0.4, 0.85, 0.05); arm.rotation.z = sx * 0.25; npc.add(arm);
+    }
+    const smile = new THREE.Mesh(new THREE.TorusGeometry(0.07, 0.012, 6, 16, Math.PI), std('#9a5a4a')); smile.position.set(0, 1.44, 0.34); smile.rotation.z = Math.PI; npc.add(smile);
+  }
+  npc.position.set((HR_COUNTER.x0 + HR_COUNTER.x1) / 2, Y, HR_COUNTER.z - 1.1);
+  scene.add(npc);
+
+  // ----- 走路 -----
+  // 站立高度：所有可能的面裡，取不高於腳底＋0.6 的最高那個
+  const stepUp = (t) => Math.min(NST, Math.ceil(t * NST - 1e-6)) * rise;   // t：0～1 在這一跑上的位置
+  function surfaces(x, z) {
+    const out = [];
+    if (x > SW.x1) { if (x <= HR.x1 && z >= HR.z0 && z <= HR.z1) out.push(Y); return out; }
+    out.push(0);
+    for (let f = 0; f < 2; f++) {
+      const b = f * FH;
+      if (z > -1) out.push(b + FH);
+      else if (z < -5) out.push(b + FH / 2);
+      else if (x > 0) out.push(b + stepUp((-1 - z) / run));
+      else out.push(b + FH / 2 + stepUp((z + 5) / run));
+    }
+    return out;
+  }
+  function heightAt(x, z, y = 0) {
+    let best = -Infinity;
+    for (const h of surfaces(x, z)) if (h <= y + 0.6 && h > best) best = h;
+    return best === -Infinity ? 0 : best;
+  }
+  const R = 0.28;
+  const solids = [[HR_COUNTER.x0 - 0.1, HR_COUNTER.z - 0.45, HR_COUNTER.x1 + 0.1, HR_COUNTER.z + 0.45, Y]];
+  for (const [x, z] of [[6, -4.6], [9, -4.6], [12, -4.6], [12.6, -1.5]]) solids.push([x - 0.75, z - 0.4, x + 0.75, z + 0.95, Y]);
+  solids.push([HR.x0, HR.z0, HR.x0 + 3.9, HR.z0 + 0.6, Y], [HR.x1 - 0.9, HR.z1 - 0.9, HR.x1, HR.z1, Y]);
+  function canMove(x0, z0, x, z, y = 0) {
+    const h0 = heightAt(x0, z0, y), h = heightAt(x, z, y);
+    if (Math.abs(h - h0) > 0.7) return false;
+    for (const [a, b, c, d, sy] of solids) if (Math.abs(h - sy) < 1 && x > a - R && x < c + R && z > b - R && z < d + R) return false;
+    if (z > -5 && z < -1 && Math.abs(x) < 0.15 + R) return false;                      // 中間矮牆
+    if (h < 0.5 && x < 0.15 && z > -5 && z < -1) return false;                         // 2F 樓梯底下太矮
+    if (h > Y - 0.3 && x > 0 && x < SW.x1 && z < -1.05 + R && z > -5) return false;     // 4F 樓梯口欄杆
+    if (x > SW.x1 - R) {   // 往人事室：只能在 4F、從開口過去
+      if (h < Y - 0.3) return false;
+      if (x0 <= SW.x1 - R && (z < HR_DOOR[0] + R || z > HR_DOOR[1] - R)) return false;
+      return x < HR.x1 - R && z > HR.z0 + R && z < HR.z1 - R;
+    }
+    if (x < SW.x0 + R || z < SW.z0 + R) return false;
+    return z < (h < 0.5 ? SW.z1 + 0.5 : SW.z1 - R);
+  }
+  function clampCam(v, y = 0) {
+    if (y > Y - 0.3 && v.x > SW.x1 - 0.6) {
+      v.x = THREE.MathUtils.clamp(v.x, SW.x1 - 0.5, HR.x1 - 0.4); v.z = THREE.MathUtils.clamp(v.z, HR.z0 + 0.4, HR.z1 - 0.4);
+      v.y = THREE.MathUtils.clamp(v.y, Y + 0.4, Y + HR.h - 0.25);
+      return;
+    }
+    // 樓梯間很窄：鏡頭被牆擋住多少，就往上抬多少（從上往下看），但不穿過上一層的平台
+    const ox = v.x, oz = v.z;
+    v.x = THREE.MathUtils.clamp(v.x, SW.x0 + 0.4, SW.x1 - 0.4);
+    v.z = THREE.MathUtils.clamp(v.z, SW.z0 + 0.4, SW.z1 - 0.3);
+    const lift = Math.min(1.2, Math.hypot(ox - v.x, oz - v.z) * 0.35);
+    const cap = v.z > -1.3 ? Math.floor((y + 0.5) / FH) * FH + 3.3 : TOP - 0.3;
+    v.y = THREE.MathUtils.clamp(v.y + lift, y + 0.4, Math.max(y + 0.6, cap));
+  }
+  const atExit = (x, z, y = 0) => y < 0.6 && z > SW.z1 - 0.3 && Math.abs(x) < 1.3;
+  const nearCounter = (x, z, y = 0) => y > Y - 0.5 && x > HR_COUNTER.x0 - 0.5 && x < HR_COUNTER.x1 + 0.5 && z > HR_COUNTER.z && z < HR_COUNTER.z + 2.2;
+  function update(dt, now, hx, hz) {
+    npc.position.y = Y + Math.abs(Math.sin(now / 700)) * 0.025;
+    const want = Math.atan2(hx - npc.position.x, hz - npc.position.z);
+    let d = want - npc.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d));
+    npc.rotation.y += THREE.MathUtils.clamp(d, -1.2, 1.2) * (1 - Math.exp(-dt * 3)) * (Math.abs(want) < 1.4 ? 1 : 0);
+  }
+  const spawn = { x: 0, z: 1.2, yaw: 0 };
+  return { scene, canMove, clampCam, atExit, nearCounter, spawn, update, floor, picks: [floor], heightAt };
+}
+
+// ---------- 問人事室 ----------
+// 資料：data/hrdesk.json（整理自人事室網站 sites.google.com/dila.edu.tw/hr-web）。用法同資訊組長。
+let hrCfg = null;
+const loadHr = (withV) => (hrCfg ??= fetch(withV('data/hrdesk.json')).then((r) => (r.ok ? r.json() : {})).catch(() => ({})));
+export async function askHr(question, history, withV) {
+  const c = await loadHr(withV);
+  if (c.endpoint) {
+    try {
+      const sys = `你是法鼓文理學院人事室的同仁，在 3D 校園綜合大樓四樓人事室服務台，和來訪的人對話。用繁體中文、親切簡短地回答（四句以內），` +
+        `只根據下面的資料回答；資料沒寫的，請對方洽人事室（分機 ${c.ext || '5433、5432'}），不要編造，也不要透露任何個人資料。\n\n資料：\n${(c.faq || []).map((f) => f.a).join('\n')}`;
+      const r = await fetch(c.endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...(c.key ? { Authorization: `Bearer ${c.key}` } : {}) },
+        body: JSON.stringify({
+          model: c.model, max_tokens: 400, temperature: 0.3, chat_template_kwargs: { enable_thinking: false },
+          messages: [{ role: 'system', content: sys }, ...history.slice(-8), { role: 'user', content: question }],
+        }),
+      });
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      const j = await r.json();
+      return (j.choices?.[0]?.message?.content || '').replace(/<think>[\s\S]*?<\/think>/g, '').trim() || '（沒有回答）';
+    } catch (e) {
+      return `（連不上伺服器：${e.message}，先用常見問題回答。）\n\n${localIt(c, question)}`;
+    }
+  }
+  return localIt(c, question);
 }
