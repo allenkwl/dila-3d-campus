@@ -13,7 +13,7 @@ export const LIB = {
   span: [4, 104],              // 雨庇、平台涵蓋的角度
   canopyR: 19, colR: 18.2, stepW: 0.4, steps: 4, stepH: 0.15,   // 石階四階，每階 15 公分（小沙彌約 1.1 公尺）
   colA: [9, 23, 37, 69, 83, 97],
-  landing: 3, landingA: 14, pathW: 2.6,   // 石階下的小平台（往外 3 公尺、門軸兩側各 14°）、接到馬路的水泥路寬
+  landing: 3, landingA: 14,   // 石階下的小平台（往外 3 公尺、門軸兩側各 14°）
 };
 const polar = (a, r) => [LIB.cx + Math.sin(a * DEG) * r, LIB.cz + Math.cos(a * DEG) * r];
 
@@ -25,20 +25,6 @@ export function moveBanyans(data, groundY) {
   }
   const p = (data.places || []).find((q) => q.id === 'seven-banyans');
   if (p) { p.x += dx; p.z += dz; }
-}
-
-// 門軸射線與最近的馬路交點（水泥路接過去）
-function roadHit(data, x0, z0, nx, nz) {
-  let best = null;
-  for (const r of data.roads || []) for (let i = 0; i < r.pts.length - 1; i++) {
-    const [ax, az] = r.pts[i], [bx, bz] = r.pts[i + 1];
-    const ex = bx - ax, ez = bz - az, den = nx * ez - nz * ex;
-    if (Math.abs(den) < 1e-6) continue;
-    const t = ((ax - x0) * ez - (az - z0) * ex) / den;   // 沿門軸的距離
-    const u = ((ax - x0) * nz - (az - z0) * nx) / den;   // 在路段上的比例
-    if (t > 0 && t < 45 && u >= -0.05 && u <= 1.05 && (!best || t < best.t)) best = { t, x: x0 + nx * t, z: z0 + nz * t };
-  }
-  return best;
 }
 
 function canvasTex(w, h, draw) {
@@ -78,39 +64,52 @@ export function makeLibraryEntrance(groundY, data = {}) {
     if (top < lo - 0.3) continue;
     g.add(sh(at(new THREE.Mesh(sector(r, top - base, a0 - 2 - k, a1 + 2 + k), k % 2 ? stone2 : stone), (top + base) / 2)));
   }
-  // 石階下的小平台（同最下一階高度），再接一條水泥路到馬路
+  // 石階下的小平台（同最下一階高度），四周草坡接地面
   const stepsR = LIB.canopyR + 0.25 + LIB.steps * LIB.stepW, LR = stepsR + LIB.landing, LY = F - LIB.steps * LIB.stepH;
   const LA0 = LIB.doorA - LIB.landingA, LA1 = LIB.doorA + LIB.landingA;
   let lbase = LY;
   for (let a = LA0; a <= LA1; a += 4) for (let r = stepsR - 1; r <= LR; r += 1) { const [x, z] = polar(a, r); lbase = Math.min(lbase, groundY(x, z)); }
   lbase -= 1;
   g.add(sh(at(new THREE.Mesh(sector(LR, LY - lbase, LA0, LA1, 16), lam('#cdc8bd')), (LY + lbase) / 2)));
-  const nx = Math.sin(LIB.doorA * DEG), nz = Math.cos(LIB.doorA * DEG);
-  const [px0, pz0] = polar(LIB.doorA, LR - 0.4);
-  const hit = roadHit(data, px0, pz0, nx, nz);
-  let path = null;
-  if (hit) {
-    const y0 = LY, y1 = groundY(hit.x, hit.z) + 0.25, L = hit.t, hw = LIB.pathW / 2;
-    path = { x0: px0, z0: pz0, nx, nz, L, y0, y1, hw };
-    // 水泥路：頂面＋兩側往下包到地面（坡地上不會懸空）
-    const pos = [], idx = [], ex = -nz, ez = nx, N = Math.max(2, Math.ceil(L));
-    for (let i = 0; i <= N; i++) {
-      const t = i / N, cx = px0 + nx * L * t, cz = pz0 + nz * L * t, y = y0 + (y1 - y0) * t;
-      for (const s of [-1, 1]) {
-        const x = cx + ex * hw * s, z = cz + ez * hw * s;
-        pos.push(x, Math.max(y, groundY(x, z) + 0.06), z, x, Math.min(y, groundY(x, z)) - 0.4, z);
+  // 草坡：石階與小平台外緣往下鋪到地面，蓋住石砌高台的邊，草坡可以直接走上去（不另做水泥路）。
+  const SL = 0.45, RUN = 16;                                    // 草坡斜率（約 24°）、最長往外鋪幾公尺
+  const bA0 = a0 - 2 - LIB.steps, bA1 = a1 + 2 + LIB.steps, TAPER = 8;
+  const bermE = (a) => stepsR + LIB.landing * Math.min(1, Math.max(0, (LIB.landingA + 8 - Math.abs(a - LIB.doorA)) / 8));
+  const bermTop = (a, ground) => {                              // 兩端 8° 內慢慢降到地面，不會突然斷掉
+    const k = Math.min(1, Math.max(0, Math.min(a - (bA0 - TAPER), (bA1 + TAPER) - a) / TAPER));
+    return ground + (LY - ground) * k;
+  };
+  function bermAt(x, z, a, r) {
+    if (a < bA0 - TAPER || a > bA1 + TAPER) return null;
+    const E = bermE(a), s = r - E;
+    if (s < 0 || s > RUN) return null;
+    const [ex, ez] = polar(a, E), y = bermTop(a, groundY(ex, ez)) - s * SL;
+    return y > groundY(x, z) + 0.02 ? y : null;
+  }
+  {
+    const NA = Math.ceil((bA1 - bA0 + 2 * TAPER) / 2), NS = RUN * 2, pos = [], col = [], idx = [];
+    const c1 = new THREE.Color('#6d8c4a'), c2 = new THREE.Color('#5d7b3f'), tmp = new THREE.Color();
+    for (let i = 0; i <= NA; i++) {
+      const a = bA0 - TAPER + (i / NA) * (bA1 - bA0 + 2 * TAPER), E = bermE(a);
+      for (let j = 0; j <= NS; j++) {
+        const s = (j / NS) * RUN, [x, z] = polar(a, E + s), gy = groundY(x, z);
+        const y = bermAt(x, z, a, E + s);
+        pos.push(x, y ?? gy - 0.08, z);
+        tmp.copy(c1).lerp(c2, (j / NS) * 0.6 + ((i * 7 + j * 3) % 5) * 0.05);
+        col.push(tmp.r, tmp.g, tmp.b);
       }
     }
-    for (let i = 0; i < N; i++) {
-      const b = i * 4, n = b + 4;   // 每段 4 點：左上、左下、右上、右下
-      idx.push(b, b + 2, n, b + 2, n + 2, n);           // 頂面
-      idx.push(b, n, b + 1, n, n + 1, b + 1);           // 左側
-      idx.push(b + 2, b + 3, n + 2, n + 2, b + 3, n + 3); // 右側
+    for (let i = 0; i < NA; i++) for (let j = 0; j < NS; j++) {
+      const p = i * (NS + 1) + j, q = p + NS + 1;
+      idx.push(p, p + 1, q, q, p + 1, q + 1);
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
     geo.setIndex(idx); geo.computeVertexNormals();
-    g.add(sh(new THREE.Mesh(geo, lam('#b9b6ae', { side: THREE.DoubleSide }))));
+    const berm = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1 }));
+    berm.receiveShadow = true;
+    g.add(berm);
   }
   // 雨庇：半圓形平板，白色，簷口一圈淺灰
   const CY = F + 4.6;
@@ -234,11 +233,7 @@ export function makeLibraryEntrance(groundY, data = {}) {
       return F - Math.ceil((r - LIB.canopyR - 0.25) / LIB.stepW) * LIB.stepH;
     }
     if (r <= LR && a >= LA0 && a <= LA1) return LY;
-    if (path) {
-      const dx = x - path.x0, dz = z - path.z0, t = dx * path.nx + dz * path.nz, d = Math.abs(-dx * path.nz + dz * path.nx);
-      if (t >= -0.5 && t <= path.L && d <= path.hw) return path.y0 + (path.y1 - path.y0) * Math.max(0, t) / path.L;
-    }
-    return null;
+    return bermAt(x, z, a, r);   // 草坡
   }
   function setDoorOpen(target, dt) {
     const v = open + (target - open) * (1 - Math.exp(-dt * 6));
