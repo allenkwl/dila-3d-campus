@@ -16,6 +16,19 @@ const LABEL_RANGE = 260;
 export function createWalk(ctx) {
   const { scene, camera, controls, canvas, G, groundY, data, buildings, places, openModal, modal, sun } = ctx;
   const LE = ctx.libraryEntrance;
+  // 可以走進去的室內：圖書館、綜合大樓二樓資訊組。每個入口提供 heightAt／obstacles／door／setDoorOpen，室內場景與櫃台問答另外設定
+  const ENTS = [LE, ctx.generalEntrance].filter(Boolean);
+  const SITES = {
+    library: { make: (r) => ctx.libMod.createLibraryRoom(r), tip: '圖書館・走到左邊服務台可以問賴伯瑞・往回走出大門回到戶外',
+      face: '📚', name: '賴伯瑞', role: '圖書館・服務台', btn: '服務台・賴伯瑞', placeholder: '想問什麼？例如：心經影壁是什麼？',
+      greet: () => `${AVATAR_LABEL[novice].replace(/^\S+\s/, '')}你好！我是館員賴伯瑞，有什麼想問圖書館的嗎？`,
+      ask: (q, h) => ctx.libMod.askLibrarian(q, h, ctx.withV), chatling: true },
+    general: { make: (r) => ctx.genMod.createInfoRoom(r), tip: '綜合大樓 2F 資訊與傳播組・走到正前方櫃台可以問資訊組長・往回走出門回到柱廊',
+      face: '💻', name: '資訊組長', role: '綜合大樓 2F・資訊與傳播組', btn: '資訊組長', placeholder: '想問什麼？例如：Wi-Fi 怎麼連？忘記密碼怎麼辦？',
+      greet: () => `${AVATAR_LABEL[novice].replace(/^\S+\s/, '')}你好！我是資訊與傳播組組長。帳號密碼、Wi-Fi、VPN、儲存雲、印表機，有問題都可以問我。`,
+      ask: (q, h) => ctx.genMod.askItLead(q, h, ctx.withV) },
+  };
+  const entAt = (x, z) => { for (const E of ENTS) { const y = E.heightAt(x, z); if (y != null) return y; } return null; };
   const X0 = G.x0, Z0 = G.z0, NX = Math.floor(((G.nx - 1) * G.step) / CELL), NZ = Math.floor(((G.nz - 1) * G.step) / CELL);
   const grid = new Uint8Array(NX * NZ);
   const paved = new Uint8Array(NX * NZ);   // 道路、步道（不長草）
@@ -122,7 +135,7 @@ export function createWalk(ctx) {
         }
       }
     }
-    for (const [x, z, r] of LE?.obstacles || []) fillDisc(x, z, r, OBST);   // 圖資館雨庇柱
+    for (const E of ENTS) for (const [x, z, r] of E.obstacles || []) fillDisc(x, z, r, OBST);   // 圖資館雨庇柱、綜合大樓柱廊柱
     if (tunnel) {
       const [a, b] = tunnel.path, A = [a[0], a[2]], B = [b[0], b[2]];
       fillRect(A, B, tunnel.W / 2, OBST);
@@ -160,7 +173,7 @@ export function createWalk(ctx) {
       const t = Math.min(1, Math.max(0, ((x - a[0]) * dx + (z - a[2]) * dz) / L2));
       return a[1] + (b[1] - a[1]) * t + 0.3;
     }
-    const ey = LE?.heightAt(x, z);   // 圖資館門前平台、石階
+    const ey = entAt(x, z);   // 圖資館門前平台、石階；綜合大樓柱廊、大樓梯
     if (ey != null) return Math.max(ey, groundY(x, z));
     const l = k >= 0 ? lift[k] : 0;
     return groundY(x, z) + (l === 2 ? 0.4 : l === 1 && ctx.roadsVisible() ? 0.35 : 0);
@@ -176,7 +189,7 @@ export function createWalk(ctx) {
     for (const [ox, oz] of [[0, 0], [0.3, 0], [-0.3, 0], [0, 0.3], [0, -0.3]]) if (!canStand(x1 + ox, z1 + oz)) return false;
     if (feet != null && walkY(x1, z1) <= feet + 0.15) return true;
     // 圖資館門前平台、石階、水泥路：只能從階梯或路面上下，不能從邊緣一步跨上去
-    if (LE && (LE.heightAt(x0, z0) != null || LE.heightAt(x1, z1) != null)) return Math.abs(walkY(x1, z1) - walkY(x0, z0)) < 0.6;
+    if (entAt(x0, z0) != null || entAt(x1, z1) != null) return Math.abs(walkY(x1, z1) - walkY(x0, z0)) < 0.6;
     if (special(x0, z0) || special(x1, z1)) {
       if (x0 === x1 && z0 === z1) return true;
       return Math.abs(walkY(x1, z1) - walkY(x0, z0)) < 1.2;   // 只能從橋頭／隧道口進出，不會從橋下一步跳上橋面
@@ -961,7 +974,8 @@ export function createWalk(ctx) {
   scene.add(marker);
 
   // ---------- 圖書資訊館館內（另一個場景；走到大門就換過去） ----------
-  let room = null, roomScene = null, nearAction = null, doorLock = false;
+  let room = null, roomScene = null, nearAction = null, doorLock = false, curE = null, site = SITES.library;
+  const rooms = {};
   const fadeEl = document.createElement('div');
   fadeEl.className = 'walk-fade';
   mapEl.append(fadeEl);
@@ -969,9 +983,11 @@ export function createWalk(ctx) {
     fadeEl.classList.add('on');
     setTimeout(() => { fn(); requestAnimationFrame(() => fadeEl.classList.remove('on')); }, 380);
   };
-  function enterRoom() {
-    if (roomScene) return;
-    if (!room) room = ctx.libMod.createLibraryRoom(ctx.renderer);
+  function enterRoom(E = LE) {
+    if (roomScene || !E) return;
+    curE = E; site = SITES[E.id || 'library'];
+    room = rooms[E.id || 'library'] ??= site.make(ctx.renderer);
+    setChatSite();
     path = null; vel.set(0, 0); keys.clear(); marker.visible = false;
     fade(() => {
       roomScene = state.roomScene = room.scene;
@@ -981,7 +997,7 @@ export function createWalk(ctx) {
       hero.rotation.y = heading;
       intro = null;
       tip.dataset.out = tip.textContent;
-      tip.textContent = '圖書館・走到左邊服務台可以問賴伯瑞・往回走出大門回到戶外';
+      tip.textContent = site.tip;
       nearPlace = null; nearAction = null; nearBtn.hidden = true; trailBtn.hidden = true;
     });
   }
@@ -991,9 +1007,9 @@ export function createWalk(ctx) {
       closeChat();
       roomScene = state.roomScene = null;
       scene.add(hero, marker);
-      const d = LE.door;
-      setHero(d.x + d.nx * 3, d.z + d.nz * 3);
-      heading = Math.atan2(d.nx, d.nz); yaw = heading + Math.PI; pitch = 0.25; dist = 8;
+      const d = curE.door;
+      setHero(d.x + d.nx * 2.2, d.z + d.nz * 2.2);
+      heading = Math.atan2(d.nx, d.nz); yaw = heading + Math.PI; pitch = 0.25; dist = curE === LE ? 8 : 5;
       hero.rotation.y = heading;
       path = null; vel.set(0, 0); doorLock = true;
       treeAt = null; grassAt = null;
@@ -1007,13 +1023,27 @@ export function createWalk(ctx) {
   chat.className = 'lib-chat';
   chat.hidden = true;
   chat.innerHTML = `
-    <div class="lib-chat-head"><span class="lib-chat-face">📚</span><b>賴伯瑞</b><span class="lib-chat-role">圖書館・服務台</span><button class="lib-chat-x" title="關閉（Esc）">✕</button></div>
+    <div class="lib-chat-head"><span class="lib-chat-face">📚</span><b class="lib-chat-name">賴伯瑞</b><span class="lib-chat-role">圖書館・服務台</span><button class="lib-chat-x" title="關閉（Esc）">✕</button></div>
     <div class="lib-chat-log"></div>
     <div id="chtl-inline-bot" class="lib-chat-chtl"></div>
     <form class="lib-chat-form"><input placeholder="想問什麼？例如：心經影壁是什麼？" maxlength="300"><button>問</button></form>`;
   mapEl.append(chat);
   const chatLog = chat.querySelector('.lib-chat-log'), chatIn = chat.querySelector('input');
-  const history = [];
+  let history = [];
+  const chatSite = {};
+  function setChatSite() {   // 換場所：標題、提示、對話紀錄各自保留
+    const k = site === SITES.general ? 'general' : 'library';
+    if (chatSite.k === k) return;
+    if (chatSite.k) chatSite[chatSite.k] = { log: [...chatLog.childNodes], history };
+    chatSite.k = k;
+    const saved = chatSite[k] || { log: [], history: [] };
+    chatLog.replaceChildren(...saved.log); history = saved.history;
+    chat.querySelector('.lib-chat-face').textContent = site.face;
+    chat.querySelector('.lib-chat-name').textContent = site.name;
+    chat.querySelector('.lib-chat-role').textContent = site.role;
+    chatIn.placeholder = site.placeholder;
+    chat.classList.toggle('chtl', !!site.chatling && (chtl === 'ok' || chtl === 'loading'));
+  }
   const say = (who, text) => {
     const p = document.createElement('div');
     p.className = `lib-msg ${who}`;
@@ -1043,9 +1073,11 @@ export function createWalk(ctx) {
   function openChat() {
     if (!chat.hidden) return;
     chat.hidden = false; keys.clear(); vel.set(0, 0); path = null;
-    if (chtl === null) ctx.libMod.librarianConfig?.(ctx.withV).then((c) => { if (c?.chatling) loadChatling(String(c.chatling)); else chtl = 'fail'; });
-    if (chtl === 'ok' || chtl === 'loading') return;
-    if (!chatLog.children.length) say('bot', `${AVATAR_LABEL[novice].replace(/^\S+\s/, '')}你好！我是館員賴伯瑞，有什麼想問圖書館的嗎？`);
+    if (site.chatling) {
+      if (chtl === null) ctx.libMod.librarianConfig?.(ctx.withV).then((c) => { if (c?.chatling) loadChatling(String(c.chatling)); else chtl = 'fail'; });
+      if (chtl === 'ok' || chtl === 'loading') return;
+    }
+    if (!chatLog.children.length) say('bot', site.greet());
     setTimeout(() => chatIn.focus(), 50);
   }
   function closeChat() { chat.hidden = true; chatIn.blur(); }
@@ -1058,7 +1090,7 @@ export function createWalk(ctx) {
     chatIn.value = '';
     say('me', q);
     const wait = say('bot wait', '賴伯瑞想一下…');
-    const a = await ctx.libMod.askLibrarian(q, history, ctx.withV);
+    const a = await site.ask(q, history);
     wait.remove();
     say('bot', a);
     history.push({ role: 'user', content: q }, { role: 'assistant', content: a });
@@ -1150,6 +1182,16 @@ export function createWalk(ctx) {
       const d = LE.door;
       setHero(d.x + d.nx * 11, d.z + d.nz * 11);
       yaw = Math.atan2(d.nx, d.nz); pitch = 0.2;
+      heading = yaw + Math.PI; hero.rotation.y = heading;
+      path = null; vel.set(0, 0); treeAt = null; grassAt = null;
+      intro = { t0: performance.now(), pos: camera.position.clone(), tgt: controls.target.clone() };
+      showMap();
+      return;
+    }
+    const GE = ctx.generalEntrance;
+    if (p.id === 'general' && GE) {   // 綜合大樓：站在中庭、面向中央大樓梯（上去右轉是資訊組）
+      setHero(GE.view.x, GE.view.z);
+      yaw = GE.view.yaw; pitch = 0.22;
       heading = yaw + Math.PI; hero.rotation.y = heading;
       path = null; vel.set(0, 0); treeAt = null; grassAt = null;
       intro = { t0: performance.now(), pos: camera.position.clone(), tgt: controls.target.clone() };
@@ -1357,11 +1399,15 @@ export function createWalk(ctx) {
     if (roomScene) {
       room.update(dt, now, pos.x, pos.z);
       if (room.atExit(pos.x, pos.z) && vel.y > 0.3) leaveRoom();
-    } else if (LE) {
-      const d = Math.hypot(pos.x - LE.door.x, pos.z - LE.door.z);
-      LE.setDoorOpen(d < 6 ? 1 : 0, dt);
-      if (d > 3) doorLock = false;
-      if (d < 1.6 && !doorLock && moved > 0) { doorLock = true; enterRoom(); }
+    } else {
+      let far = true;
+      for (const E of ENTS) {
+        const d = Math.hypot(pos.x - E.door.x, pos.z - E.door.z), sameFloor = Math.abs(pos.y - E.door.y) < 1.2;
+        E.setDoorOpen(d < 6 && sameFloor ? 1 : 0, dt);
+        if (d <= 3) far = false;
+        if (d < 1.6 && sameFloor && !doorLock && moved > 0) { doorLock = true; enterRoom(E); break; }
+      }
+      if (far) doorLock = false;
     }
     const gy = roomScene ? room.heightAt(pos.x, pos.z, pos.y) : walkY(pos.x, pos.z);
     if (air) {   // 跳起來：重力拉回，碰到地面就落地
@@ -1432,7 +1478,7 @@ export function createWalk(ctx) {
       if (na !== nearAction) {
         nearAction = na;
         nearBtn.hidden = !na;
-        if (na) nearBtn.innerHTML = `<b>服務台・賴伯瑞</b><span>問問題${coarse ? '' : '（Enter）'}</span>`;
+        if (na) nearBtn.innerHTML = `<b>${site.btn}</b><span>問問題${coarse ? '' : '（Enter）'}</span>`;
       }
       trailBtn.hidden = true;
       return;
@@ -1466,5 +1512,5 @@ export function createWalk(ctx) {
   function afterStyle() { if (state.active) { snapshotTrees(); updateNearTrees(true); applyFog(); } }
   function faceNorth() { yaw = 0; lastUser = performance.now(); }
 
-  return Object.assign(state, { enter, exit, update, teleport, goTo, enterRoom, beforeStyle, afterStyle, faceNorth, walkY, canMove, get pos() { return pos; } });
+  return Object.assign(state, { enter, exit, update, teleport, goTo, enterRoom, beforeStyle, afterStyle, faceNorth, walkY, canMove, ents: ENTS, get pos() { return pos; } });
 }

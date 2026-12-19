@@ -125,6 +125,11 @@ python3 scripts/fetch_tiles.py terrain && python3 scripts/fetch_tiles.py ortho 1
 - 人偶是「大願興學小沙彌」（2007 年 5475 大願興學結緣撲滿的造型，見[大願·校史館 5475 專案](https://greatvow.dila.edu.tw/?page_id=2379)）：📖 智慧小沙彌（捧書誦讀）與 🙏 慈悲小沙彌（雙手合掌）兩款，散步工具列按鈕或 V 鍵切換，選擇記在 localStorage。全部用程式產生：光頭圓臉（臉畫在球面展開貼圖上，不會變形）、灰色海青鐘形下襬。舊的校長臉貼圖 `data/avatar_face.png` 留著備用。
   - 兩尊都是 3D 模型（`data/novice_compassion.glb`、`data/novice_wisdom.glb`，各約 1.1 MB，進散步模式才載入，載好前用程式拼的簡易版）：H200 先用 FLUX3-Klein 把 Q 版插畫畫成公仔商品照（Allen 選 seed 303），再用 Pixal3D 生成 2048 貼圖、約 2 萬面的模型（慈悲版用去掉頭頂碎片的 _clean 版）。原檔約 10 MB，用 `python3 scripts/slim_glb.py 原檔.glb 輸出.glb 2048 85` 精簡：只留顏色貼圖（轉 JPEG），金屬度、法線貼圖、切線都拿掉。H200 原檔在 /data/CPU/ComfyUI/output/3d/campus/novice_*_fig303_pixal2k_*（流程 klein_figure_api.json＋pixal3d_tex2k_clean_api.json）。沒有骨架，走路用頂點變形做 Q 版搖擺走：最底下的腳左右交替前後、往前的抬一點，頭以脖子為軸點頭，整隻左右搖。
   - 第三個人偶是校長（`data/principal.glb`，約 0.9 MB，高約 1.5 公尺）：官網 2022 照片 → Klein Q 版公仔照（加中年、臉型等描述，第三輪 seed 202，再改瘦 seed 202）→ TRELLIS.2（Pixal3D 把臉印到後腦、頭髮變尖刺，不用）。模型載好前用程式拼的舊校長人偶（西裝、蛋形頭貼 `data/avatar_face.png`）。按鈕或 V 鍵依序切換智慧小沙彌／慈悲小沙彌／校長，鏡頭高度依人偶調整。
+- 可以走進去的室內（地標列表標「可進入」）：
+  - 圖書館（src/library.js）：服務台嵌入原本圖書館網站上的賴伯瑞（Chatling.ai，ID 寫在 `data/librarian.json` 的 `chatling`），載不起來改用內建問答。
+  - 綜合大樓 2F 資訊與傳播組（src/general.js）：中庭中央大樓梯上二樓柱廊，右轉過第三根柱子是資訊組大門（再過第四根柱子是室內樓梯，示意）。二樓高度取大樓後方廣場的地面。辦公室裡有資訊組長櫃台，問答資料在 `data/itdesk.json`（整理自 https://it.dila.edu.tw/ ，不放預設密碼）；填 `endpoint` 就改由 OpenAI 相容 API（如 H200 Qwen）依同一份資料回答。柱距、樓梯寬、辦公室內部都是示意，有照片再改。後方廣場與半圓迴車道（正門）還沒做。
+  - 新增室內：做一個入口物件（heightAt／obstacles／door／setDoorOpen／view）與室內場景（scene／canMove／clampCam／atExit／nearCounter／spawn／update），在 walk.js 的 `SITES` 加一筆、app.js 的 `ENTERABLE` 加 id。
+- 空白鍵跳（約 1.65 公尺，手機有跳按鈕）：跳在半空中時，落點不比腳底高就能跨上去（平台邊、陡坡），建物、水面仍然擋。
 - 步道鋪面（src/paving.js，依實拍照片）：法喜步道＝長方形石板＋路緣石＋中間草縫；木棧步道＝紅褐木板；生命園區步道＝淺灰小石；其他＝深灰冰裂紋板岩。步道色帶比地面高 0.4 公尺，人走在上面會跟著墊高。
 - 視野固定看得遠（霧 900–5000 公尺）。視角：拖曳／觸控板雙指滑動環顧，往上拖會讓鏡頭貼低、抬頭看天（pitch 可到 -1.1）；R F／PageUp PageDown 抬頭低頭；滑鼠滾輪與捏合是遠近。
 - 石刻字：overrides.extras 的 boulder 可加 `carve`（face front/back、vertical、w/h、lines），用 DecalGeometry 投影到石面；海印三昧石正面刻詩、背面「海印三昧」（字型用楷體代替篆書／草書）。

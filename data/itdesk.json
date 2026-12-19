@@ -1,0 +1,171 @@
+{
+  "_說明": "綜合大樓二樓資訊組長櫃台的問答資料，整理自資訊與傳播組網站 https://it.dila.edu.tw/（2026-12-19）。endpoint 留空＝用下面 faq 的關鍵字回答；填 OpenAI 相容 API（例如 H200 的 qwen3.8-27b）就讓模型依 faq 內容回答。不要放任何預設密碼。",
+  "type": "openai",
+  "endpoint": "",
+  "model": "qwen3.8-27b",
+  "ext": "5221",
+  "email": "it@dila.edu.tw",
+  "fallback": "這題我手邊的資料還沒有，請洽資訊與傳播組：電話 (02) 2498-0707 分機 5221，或寄信到 it@dila.edu.tw。也可以問我：帳號密碼、Wi-Fi、VPN、儲存雲、雲端桌面、新生登入、印表機、防毒軟體、視訊會議。",
+  "faq": [
+    {
+      "k": [
+        "資訊組",
+        "資傳",
+        "業務",
+        "做什麼",
+        "在哪",
+        "辦公室",
+        "你是誰",
+        "組長",
+        "聯絡",
+        "電話",
+        "分機"
+      ],
+      "a": "資訊與傳播組負責統整學院的計算機資源，提供師生教學研究的數位平台，並以整合資訊系統支援校務行政，業務包括校園硬體、軟體與網頁。辦公室就在綜合大樓 2 樓（你現在站的地方）。聯絡：(02) 2498-0707 分機 5221，或 it@dila.edu.tw。",
+      "url": "https://it.dila.edu.tw/purpose"
+    },
+    {
+      "k": [
+        "帳號",
+        "密碼",
+        "忘記",
+        "改密碼",
+        "變更密碼",
+        "ca.dila",
+        "登入不了"
+      ],
+      "a": "學校的 email、公文、行政、教務系統、儲存雲、VPN 都用同一組帳號，到 https://ca.dila.edu.tw 用 email 帳號密碼登入就能管理。忘記帳號或密碼，點登入頁下方的「忘記帳號」「忘記密碼」，用先前登記的外部信箱取回。密碼長度 6～12 碼、文字數字混合，學校導入 ISMS，請一年至少改一次。改完密碼，手機平板收信要另外到「設定智慧型手機收信密碼」設定。",
+      "url": "https://it.dila.edu.tw/faq/2"
+    },
+    {
+      "k": [
+        "wifi",
+        "wi-fi",
+        "無線",
+        "網路",
+        "上網",
+        "連不上",
+        "ssid",
+        "eduroam",
+        "訪客"
+      ],
+      "a": "全校區用「DILA-WIFI」，輸入完整 email 帳號（含 @dila.edu.tw）和密碼；Mac、iPhone、iPad 要先匯入描述檔（文理學院選 DILA-MAC）。綜合大樓、圖書館、揚生館另有學生用 DILA_WIFI6、教職員用 DILA_STAFF_WIFI6；外校學者可用 eduroam；訪客用 DILA_Guest；宿舍是 DILA（學生）、DILA_STAFF（職員）。連線設定錯了，先「忘記」這個網路再重連。",
+      "url": "https://it.dila.edu.tw/faq/8"
+    },
+    {
+      "k": [
+        "vpn",
+        "校外",
+        "在家",
+        "資料庫",
+        "jstor",
+        "ebsco",
+        "proquest",
+        "共用",
+        "分享槽"
+      ],
+      "a": "在校外要用共用分享槽、EBSCO、ProQuest、JSTOR 等校內專用服務，請用 SSL VPN：Windows 開 https://sslvpn2.dila.edu.tw、Mac 開 https://sslvpn.dila.edu.tw，用 email 帳號（不含 @dila.edu.tw）和密碼登入。現職教職員、兼任教師、在學學生可以用；畢業、休學、離職就不能用了。",
+      "url": "https://it.dila.edu.tw/faq/1"
+    },
+    {
+      "k": [
+        "儲存雲",
+        "雲端硬碟",
+        "drive",
+        "synology",
+        "同步",
+        "備份",
+        "檔案"
+      ],
+      "a": "儲存雲是學校自己的 Synology Drive：網頁登入 https://drive2.dila.edu.tw，帳號是 email 帳號（不含 @dila.edu.tw），密碼同 email。電腦可裝 Synology Drive Client（連線位址 drive2.dila.edu.tw）做雙向同步，手機有 Synology Drive App。檔案有歷史版本可以還原，刪掉的在資源回收桶。現職教職員和在學學生可用。",
+      "url": "https://it.dila.edu.tw/faq/3"
+    },
+    {
+      "k": [
+        "雲端桌面",
+        "citrix",
+        "workspace",
+        "虛擬",
+        "軟體",
+        "電腦太舊"
+      ],
+      "a": "雲端桌面讓你在雲端用學校的軟體或主機桌面，電腦舊或缺軟體也能用。從學校官網點「雲端桌面」，用學校 email 帳號登入；第一次要先安裝 Citrix Workspace（Mac 的伺服器位置是 deliver2.dila.edu.tw）。編輯多媒體建議用有線網路，大檔案先複製到雲端桌面裡再處理。初次登入的密碼請看說明頁或問我們。",
+      "url": "https://it.dila.edu.tw/faq/4"
+    },
+    {
+      "k": [
+        "新生",
+        "學號",
+        "email",
+        "信箱",
+        "郵件",
+        "webmail",
+        "教務系統",
+        "選課",
+        "住宿系統",
+        "moodle",
+        "數位學習"
+      ],
+      "a": "新生的帳號是個人學號（不要加 @dila.edu.tw）。郵件：http://webmail.dila.edu.tw；教務系統（選課）：https://ecampus.dila.edu.tw；住宿系統：https://haaecampus.dila.edu.tw/alltop/；數位學習 Moodle：https://moodle2.dila.edu.tw/。各系統的預設密碼規則寫在新生登入說明頁，第一次登入後請記得改密碼（email 密碼到 https://ca.dila.edu.tw 改）。",
+      "url": "https://it.dila.edu.tw/faq/5"
+    },
+    {
+      "k": [
+        "印表機",
+        "列印",
+        "影印",
+        "ricoh",
+        "印不出"
+      ],
+      "a": "校內印表機是 RICOH MP C3504ex：到 RICOH 官網下載驅動程式，用印表機上貼的 IP 手動新增印表機。綜合棟 2 樓學生研究室的印表機要設成黑白才印得出來；其他處室的印表機要另外設定列印密碼。雲端桌面列印時，選好印表機後要設定彩色或黑白並輸入印表機密碼。",
+      "url": "https://it.dila.edu.tw/faq/9"
+    },
+    {
+      "k": [
+        "防毒",
+        "病毒",
+        "eset",
+        "掃毒",
+        "中毒"
+      ],
+      "a": "學校提供 ESET School Site License 防毒軟體（Windows、Mac 都有），到資訊與傳播組網站的下載區 → 防毒軟體下載安裝；Windows 版會先移除舊的防毒軟體再自動安裝，裝好重開機、等它更新病毒碼 5～10 分鐘，再做一次全機掃毒。Mac 版要用終端機執行安裝檔，連線認證約 30 分鐘。",
+      "url": "https://it.dila.edu.tw/faq/7"
+    },
+    {
+      "k": [
+        "視訊",
+        "會議",
+        "直播",
+        "meet",
+        "麥克風",
+        "回授",
+        "攝影機"
+      ],
+      "a": "會議室直播用 Google Meet：在場的人請戴耳機並關掉 Meet 的麥克風，避免回授。簡易模式是講者筆電接攝影機和網路線，用攝影機的喇叭麥克風（Aver VC520）收放音；要乾淨的聲音，筆電改接 USB 音訊（USB PnP sound device），播影片時記得關麥克風。",
+      "url": "https://it.dila.edu.tw/faq/6"
+    },
+    {
+      "k": [
+        "智慧財產",
+        "盜版",
+        "電子書",
+        "掃描",
+        "影印書",
+        "著作權"
+      ],
+      "a": "請用正版教科書（二手書也可以），未經授權不要掃描、影印、下載或上傳書籍與教材，也不要在社群平台找或分享盜版電子書的連結，這些都有侵權的風險。",
+      "url": "https://it.dila.edu.tw/ipr/1"
+    },
+    {
+      "k": [
+        "資安",
+        "資訊安全",
+        "isms",
+        "釣魚",
+        "詐騙"
+      ],
+      "a": "學校導入 ISMS 資訊安全管理系統，用分隔網路區域、限定服務等方式保護校園網路。請定期改密碼（一年至少一次），密碼不要用帳號或字典上的單字；收到可疑信件不要點連結，有疑慮就寄信到 it@dila.edu.tw 問我們。",
+      "url": "https://it.dila.edu.tw/"
+    }
+  ]
+}
