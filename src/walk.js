@@ -353,9 +353,83 @@ export function createWalk(ctx) {
     hero.add(n);
     return n;
   }
-  const novices = { wisdom: makeNovice('wisdom'), compassion: makeNovice('compassion') };
-  const NOVICE_NAME = { wisdom: '智慧小沙彌', compassion: '慈悲小沙彌' };
-  let novice = localStorage.getItem('campus3d.novice') === 'compassion' ? 'compassion' : 'wisdom';
+  // 校長人偶的簡易版（3D 模型載好前先用；陳定銘校長，校長已同意用頭像）：西裝、白襯衫、藍色斜紋領帶；臉是官網照片轉成的卡通貼圖，正面投影在蛋形頭上
+  function makePrincipal() {
+    const P = new THREE.Group();
+    const part = (geo, mat, x, y, z, parent = P) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; parent.add(m); return m; };
+    const skinP = lam('#eba67c'), hair = lam('#1f1d1c'), suit = lam('#3a3e46'), pants = lam('#33363d'), shoe = lam('#1c1a19'), white = lam('#f2f1ee');
+    const tie = (() => {   // 藍底白色斜紋領帶
+      const cv = document.createElement('canvas'); cv.width = cv.height = 64;
+      const g = cv.getContext('2d');
+      g.fillStyle = '#2b4a86'; g.fillRect(0, 0, 64, 64);
+      g.strokeStyle = '#c9d3e6'; g.lineWidth = 4;
+      for (let k = -64; k < 128; k += 16) { g.beginPath(); g.moveTo(k, 64); g.lineTo(k + 64, 0); g.stroke(); }
+      const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(1, 4);
+      return new THREE.MeshLambertMaterial({ map: t });
+    })();
+    const limb = (x, y, len, r, mat, footMat) => {
+      const pivot = new THREE.Group();
+      pivot.position.set(x, y, 0);
+      part(new THREE.CapsuleGeometry(r, len - 2 * r, 4, 8), mat, 0, -len / 2, 0, pivot);
+      if (footMat) part(new THREE.BoxGeometry(0.11, 0.07, 0.26), footMat, 0, -len + 0.01, 0.05, pivot);
+      P.add(pivot);
+      return pivot;
+    };
+    const legL = limb(-0.1, 0.86, 0.84, 0.078, pants, shoe), legR = limb(0.1, 0.86, 0.84, 0.078, pants, shoe);
+    part(new THREE.CapsuleGeometry(0.18, 0.36, 4, 12), suit, 0, 1.16, 0).scale.set(1, 1, 0.74);
+    part(new THREE.BoxGeometry(0.1, 0.2, 0.02), white, 0, 1.36, 0.125).rotation.x = -0.12;     // 襯衫領口
+    part(new THREE.BoxGeometry(0.045, 0.26, 0.02), tie, 0, 1.25, 0.14).rotation.x = -0.08;        // 領帶
+    part(new THREE.BoxGeometry(0.06, 0.04, 0.025), tie, 0, 1.39, 0.137);                           // 領結
+    const armL = limb(-0.26, 1.43, 0.62, 0.06, suit), armR = limb(0.26, 1.43, 0.62, 0.06, suit);
+    for (const a of [armL, armR]) { part(new THREE.CylinderGeometry(0.05, 0.05, 0.03, 8), white, 0, -0.6, 0, a); part(new THREE.SphereGeometry(0.05, 8, 6), skinP, 0, -0.65, 0, a); }
+    part(new THREE.CylinderGeometry(0.05, 0.06, 0.08, 8), skinP, 0, 1.52, 0);
+    // 頭：蛋形（前後扁、下巴收）。卡通頭像用「正面投影」貼上：從正前方投過去，正面看比例和原圖一樣；
+    // 圖的背景已去掉，透出底下的頭（頭頂、後腦是頭髮色，其他是膚色），側面自然接上。
+    const RX = 0.125, RY = 0.157, RZ = 0.135;
+    const IMG = { cx: 255, cy: 216, hw: 170, hh: 208.5, size: 512 };   // 圖上頭部中心與半寬、半高（像素，含耳朵、頭頂到下巴）
+    const hairC = new THREE.Color('#2c2724'), skinC = new THREE.Color('#eba67c'), tmpHC = new THREE.Color();
+    function eggGeo(k) {
+      const g = new THREE.SphereGeometry(1, 48, 36), p = g.attributes.position;
+      const col = new Float32Array(p.count * 4), uv = g.attributes.uv;
+      for (let i = 0; i < p.count; i++) {
+        let x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+        const jaw = y < 0 ? 1 - 0.3 * y * y : 1;
+        x *= RX * jaw * k; y *= RY * k; z *= RZ * (y < 0 ? 1 - 0.15 * (y / RY) ** 2 : 1) * k;
+        p.setXYZ(i, x, y, z);
+        uv.setXY(i, (IMG.cx + (x / RX) * IMG.hw) / IMG.size, 1 - (IMG.cy - (y / RY) * IMG.hh) / IMG.size);
+        const line = RY * (0.28 - 0.85 * Math.max(0, -z / RZ));   // 髮線：前額高、往後腦逐漸壓低
+        tmpHC.copy(skinC).lerp(hairC, THREE.MathUtils.smoothstep(y, line - 0.012, line + 0.012)).toArray(col, i * 4);
+        col[i * 4 + 3] = THREE.MathUtils.clamp((z / RZ + 0.3) / 0.5, 0, 1);   // 貼圖往側面漸淡（底下的頭只用 RGB）
+      }
+      g.setAttribute('color', new THREE.BufferAttribute(col, 4));
+      g.computeVertexNormals();
+      return g;
+    }
+    const headG = new THREE.Group();
+    headG.position.set(0, 1.68, 0.01);
+    P.add(headG);
+    part(eggGeo(1), new THREE.MeshLambertMaterial({ vertexColors: true }), 0, 0, 0, headG);
+    const faceGeo = (() => {   // 只留前半（z > -0.3），給貼圖用
+      const g = eggGeo(1.006), p = g.attributes.position, src = g.index.array, keep = [];
+      const c = g.attributes.color;
+      for (let i = 0; i < c.count; i++) c.setXYZ(i, 1, 1, 1);   // 貼圖保持原色，只留漸淡的 alpha
+      for (let t = 0; t < src.length; t += 3) if ([0, 1, 2].every((q) => p.getZ(src[t + q]) > -0.3 * RZ)) keep.push(src[t], src[t + 1], src[t + 2]);
+      g.setIndex(keep);
+      return g;
+    })();
+    const faceMat = new THREE.MeshLambertMaterial({ color: '#ffffff', transparent: true, alphaTest: 0.02, vertexColors: true, depthWrite: false });
+    const face = part(faceGeo, faceMat, 0, 0, 0, headG);
+    face.visible = false;
+    new THREE.TextureLoader().load(ctx.withV('data/avatar_face.png'), (t) => { t.colorSpace = THREE.SRGBColorSpace; faceMat.map = t; faceMat.needsUpdate = true; face.visible = true; });
+    P.userData = { feet: [], body: new THREE.Group(), props: new THREE.Group(), head: new THREE.Group(), limbs: { legL, legR, armL, armR } };
+    hero.add(P);
+    return P;
+  }
+  const novices = { wisdom: makeNovice('wisdom'), compassion: makeNovice('compassion'), principal: makePrincipal() };
+  const AVATARS = ['wisdom', 'compassion', 'principal'];   // V 鍵／按鈕依序切換
+  const AVATAR_LABEL = { wisdom: '📖 智慧小沙彌', compassion: '🙏 慈悲小沙彌', principal: '👔 校長' };
+  const AVATAR_EYE = { wisdom: 0.85, compassion: 0.85, principal: 1.2 };   // 鏡頭看的高度：小沙彌約 1.1 公尺、校長公仔約 1.5 公尺
+  let novice = AVATARS.includes(localStorage.getItem('campus3d.novice')) ? localStorage.getItem('campus3d.novice') : 'wisdom';
   const showNovice = () => { for (const [k, n] of Object.entries(novices)) n.visible = k === novice; };
   showNovice();
 
@@ -367,6 +441,8 @@ export function createWalk(ctx) {
   const CHIBI = {
     compassion: { glb: 'data/novice_compassion.glb', box: [240, 786, 46, 976], neck: 430, hem: 885, foot: 900 },
     wisdom: { glb: 'data/novice_wisdom.glb', box: [232, 792, 48, 978], neck: 420, hem: 890, foot: 905 },
+    // 校長：官網照片→Klein Q 版公仔照（第三輪 seed 202，再改瘦 seed 202）→ TRELLIS.2（Pixal3D 把臉印到後腦、頭髮變尖刺，不用）
+    principal: { glb: 'data/principal.glb', box: [330, 692, 46, 980], neck: 440, hem: 900, foot: 905, height: 1.5 },
   };
   // TRELLIS 的膚色有時偏橘（智慧版），把貼圖裡偏橘的皮膚拉回原圖的淡膚色，保留明暗
   function calmSkin(tex) {
@@ -419,9 +495,9 @@ export function createWalk(ctx) {
     g.computeVertexNormals();
   }
   function loadChibi(kind) {
-    if (chibiState[kind]) return;
+    if (!CHIBI[kind] || chibiState[kind]) return;
     chibiState[kind] = { loading: true };
-    const cfg = CHIBI[kind], [bx0, bx1, by0, by1] = cfg.box.map((v) => v / 1024), H = 1.1;
+    const cfg = CHIBI[kind], [bx0, bx1, by0, by1] = cfg.box.map((v) => v / 1024), H = cfg.height || 1.1;
     const imgY = (py) => H * (1 - (py / 1024 - by0) / (by1 - by0));   // 原圖像素 y → 模型高度
     new GLTFLoader().load(ctx.withV(cfg.glb), (gltf) => {
       let src = null;
@@ -825,9 +901,9 @@ export function createWalk(ctx) {
   const coarse = matchMedia('(pointer: coarse)').matches;
   hud.innerHTML = `
     <div class="walk-bar">
-      <span class="walk-tip">${coarse ? '左下搖桿走路・拖曳畫面環顧（往上拖抬頭看天）・點地面走過去' : 'WASD／方向鍵走・Shift 跑・V 換小沙彌・拖曳或雙指滑動環顧（往上拖抬頭看天）・R F 抬頭低頭・點地面走過去'}</span>
+      <span class="walk-tip">${coarse ? '左下搖桿走路・拖曳畫面環顧（往上拖抬頭看天）・點地面走過去' : 'WASD／方向鍵走・Shift 跑・V 換人偶・拖曳或雙指滑動環顧（往上拖抬頭看天）・R F 抬頭低頭・點地面走過去'}</span>
       <button class="walk-trail" hidden>沿步道走</button>
-      <button class="walk-novice" title="切換智慧／慈悲小沙彌（V）"></button>
+      <button class="walk-novice" title="切換人偶：智慧小沙彌／慈悲小沙彌／校長（V）"></button>
       <button class="walk-exit">結束散步${coarse ? '' : '（Esc）'}</button>
     </div>
     <button class="walk-near" hidden></button>
@@ -835,9 +911,9 @@ export function createWalk(ctx) {
   hud.hidden = true;
   mapEl.append(hud);
   const noviceBtn = hud.querySelector('.walk-novice');
-  const setNoviceBtn = () => { noviceBtn.textContent = novice === 'wisdom' ? '📖 智慧小沙彌' : '🙏 慈悲小沙彌'; };
+  const setNoviceBtn = () => { noviceBtn.textContent = AVATAR_LABEL[novice]; };
   const toggleNovice = () => {
-    novice = novice === 'wisdom' ? 'compassion' : 'wisdom';
+    novice = AVATARS[(AVATARS.indexOf(novice) + 1) % AVATARS.length];
     try { localStorage.setItem('campus3d.novice', novice); } catch {}
     showNovice(); setNoviceBtn(); loadChibi(novice);
   };
@@ -1130,6 +1206,12 @@ export function createWalk(ctx) {
       u.body.rotation.z = Math.sin(phase) * 0.05 * amp;
       u.props.position.y = Math.abs(Math.sin(phase)) * 0.012 * amp;
       u.head.rotation.z = Math.sin(phase) * 0.04 * amp;
+      if (u.limbs) {   // 校長：手腳前後擺
+        const { legL, legR, armL, armR } = u.limbs;
+        legL.rotation.x = Math.sin(phase) * amp; legR.rotation.x = -Math.sin(phase) * amp;
+        armL.rotation.x = -Math.sin(phase) * amp * 0.8; armR.rotation.x = Math.sin(phase) * amp * 0.8;
+        armL.rotation.z = 0.08; armR.rotation.z = -0.08;
+      }
       if (u.chibi) { chibiPose(u.chibi, phase, amp); novices[u.chibi].rotation.z = Math.sin(phase) * 0.08 * amp; }
     }
     hero.position.set(pos.x, pos.y + Math.abs(Math.cos(phase)) * 0.035 * amp, pos.z);
@@ -1141,7 +1223,7 @@ export function createWalk(ctx) {
       if (path || Math.abs(d) < 2.2) yaw += d * (1 - Math.exp(-dt * (path ? 1.6 : 0.6)));
     }
     // 鏡頭：在人物後上方，被建物擋住就拉近
-    camTgt.set(pos.x, pos.y + 0.85, pos.z);   // 小沙彌約 1.1 公尺高，鏡頭看頭部高度
+    camTgt.set(pos.x, pos.y + AVATAR_EYE[novice], pos.z);
     let dd = dist;
     const cp = Math.max(pitch, CAM_LOW), lookUp = Math.max(0, CAM_LOW - pitch);
     const ox = Math.sin(yaw) * Math.cos(cp), oy = Math.sin(cp), oz = Math.cos(yaw) * Math.cos(cp);
