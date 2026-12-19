@@ -14,6 +14,9 @@ ap.add_argument('src'); ap.add_argument('dst')
 ap.add_argument('--chin', type=float, default=0.40)
 ap.add_argument('--q', type=int, default=88)
 ap.add_argument('--preview')
+ap.add_argument('--back-x', type=float, default=0.19, help='背後清理範圍的半寬（身高比例）；手不在身側的可放寬')
+ap.add_argument('--back-facing', type=float, default=-0.3, help='朝後多少才清理（-1 正後方，0 側面）')
+ap.add_argument('--flat-back', action='store_true', help='袍子背面整片塗成正面灰袍色')
 A = ap.parse_args()
 
 b = open(A.src, 'rb').read()
@@ -61,7 +64,7 @@ for lo, hi in zip(bins[:-1], bins[1:]):
 k = int(np.argmin(rad)); neckY = 0.5 * (bins[k] + bins[k + 1]) + 0.01
 print(f'neck (back of head bottom) y {neckY:.3f}')
 behind = (c[:, 2] - headC[2]) * front[2] < -0.02
-head = (c[:, 1] > chinY) & (~behind | (c[:, 1] > neckY))
+head = (c[:, 1] > chinY) & (~behind | (c[:, 1] > neckY) | (facing > -0.6))   # 只有正後方（後頸）不塗膚色，耳下兩側照塗
 
 def ss(x, a, b2): t = np.clip((x - a) / (b2 - a), 0, 1); return t * t * (3 - 2 * t)
 # 臉（正面 0.6 以上）保留；0.35 以下全塗；中間漸變（漸變帶窄一點，後腦才不會留下深淺不一的碎片）
@@ -84,7 +87,9 @@ skin = np.median(rgb[skinpx], 0)
 print('skin', np.round(skin * 255).astype(int), f'from {skinpx.sum()} face pixels')
 robe = (s < 0.12) & (mx > 0.25) & (mx < 0.85)   # 灰袍領口不塗
 mask = ndimage.gaussian_filter(ndimage.maximum_filter(mask, 5), 2)
-mask = mask * (~robe)            # 擴散之後才排除灰袍，膚色不會溢進領口
+#   只在領口附近（後腦下緣上方 4 公分以內）排除灰袍；更高處的灰色是 TRELLIS 補的頭髮陰影，照樣塗成膚色
+collar = raster((c[:, 1] < neckY + 0.04 * Ht).astype(float)) > 0
+mask = mask * (~(robe & collar))  # 擴散之後才排除灰袍，膚色不會溢進領口
 res = rgb * (1 - mask[..., None]) + skin * mask[..., None]
 print(f'painted {(mask > 0.5).mean():.1%} of texture')
 
@@ -96,6 +101,26 @@ speck = back & (((s > 0.15) & (mx > 0.45) & ((hue < 50) | (hue > 345))) | (mx > 
 speck = ndimage.binary_dilation(speck, iterations=2) & back
 res[speck] = robe_c
 print(f'back specks {speck.sum()} px -> robe', np.round(robe_c * 255).astype(int))
+
+# 背後（領口以下到下襬，正後方）：TRELLIS 會在背上補白塊、深色斑，明顯偏離灰袍的都換成灰袍色（邊緣漸變）。兩側白袖口不在範圍內
+low = raster(((c[:, 1] < neckY - 0.015 * Ht) & (c[:, 1] > y0 + 0.075 * Ht) & (facing < A.back_facing) & (np.abs(c[:, 0] - headC[0]) < A.back_x * Ht)).astype(float)) > 0
+pale = low & ((np.abs(mx - robe_c.max()) > 0.07) | (s > 0.2))   # 比灰袍亮或暗太多、或帶顏色的都算
+pale = ndimage.binary_opening(pale, iterations=1)
+w2 = np.clip(ndimage.gaussian_filter(ndimage.binary_dilation(pale, iterations=3).astype(np.float32), 2), 0, 1) * low
+res = res * (1 - w2[..., None]) + robe_c * w2[..., None]
+print(f'pale back patch {pale.sum()} px -> robe')
+
+# --flat-back：TRELLIS 補的背面整片不可靠（白塊、深色後頸、藍色條紋），把袍子背面整片塗成正面灰袍的顏色，
+#   往兩側漸變回原貼圖。只給手不在身側的人偶用（手在身側的會被塗到）
+if A.flat_back:
+    body = (c[:, 1] < neckY + 0.01 * Ht) & (c[:, 1] > y0 + 0.065 * Ht) & ~head   # 已塗膚色的頭部不動
+    frontRobe = raster((body & (facing > 0.5)).astype(float)) > 0
+    fr = rgb[frontRobe & robe & (mx < 0.6)]   # 排除白袖口
+    robe_f = np.median(fr, 0) * 0.8   # 背面迎著主光、受光比正面多，顏色調暗兩成看起來才和正面一樣
+    w3 = raster(body * (1 - ss(facing, -0.2, 0.2)))
+    w3 = np.clip(ndimage.maximum_filter(w3, 7), 0, 1)   # 往外擴，碎片邊緣才不會留下深色裂紋
+    res = res * (1 - w3[..., None]) + robe_f * w3[..., None]
+    print(f'flat back {(w3 > 0.5).mean():.1%} of texture -> front robe', np.round(robe_f * 255).astype(int))
 
 # 碎片外的空隙填最近碎片的顏色（縮圖時不會從空隙滲出深色、看到裂紋般的接縫）
 cover = raster(np.ones(len(tri))) > 0

@@ -427,10 +427,10 @@ export function createWalk(ctx) {
     return P;
   }
   const novices = { wisdom: makeNovice('wisdom'), compassion: makeNovice('compassion'), principal: makePrincipal() };
-  const AVATARS = ['wisdom', 'compassion', 'principal'];   // V 鍵／按鈕依序切換
+  const AVATARS = ['compassion', 'wisdom', 'principal'];   // V 鍵／按鈕依序切換
   const AVATAR_LABEL = { wisdom: '📖 智慧小沙彌', compassion: '🙏 慈悲小沙彌', principal: '👔 校長' };
   const AVATAR_EYE = { wisdom: 0.85, compassion: 0.85, principal: 1.2 };   // 鏡頭看的高度：小沙彌約 1.1 公尺、校長公仔約 1.5 公尺
-  let novice = AVATARS.includes(localStorage.getItem('campus3d.novice')) ? localStorage.getItem('campus3d.novice') : 'wisdom';
+  let novice = AVATARS.includes(localStorage.getItem('campus3d.novice')) ? localStorage.getItem('campus3d.novice') : 'compassion';   // 第一次用慈悲
   const showNovice = () => { for (const [k, n] of Object.entries(novices)) n.visible = k === novice; };
   showNovice();
 
@@ -928,7 +928,7 @@ export function createWalk(ctx) {
     <div class="walk-bar">
       <span class="walk-tip">${coarse ? '左下搖桿走路・拖曳畫面環顧（往上拖抬頭看天）・點地面走過去' : 'WASD／方向鍵走・Shift 跑・V 換人偶・拖曳或雙指滑動環顧（往上拖抬頭看天）・R F 抬頭低頭・點地面走過去'}</span>
       <button class="walk-trail" hidden>沿步道走</button>
-      <button class="walk-novice" title="切換人偶：智慧小沙彌／慈悲小沙彌／校長（V）"></button>
+      <button class="walk-novice" title="切換人偶：慈悲小沙彌／智慧小沙彌／校長（V）"></button>
       <button class="walk-exit">結束散步${coarse ? '' : '（Esc）'}</button>
     </div>
     <button class="walk-near" hidden></button>
