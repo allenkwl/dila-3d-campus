@@ -440,16 +440,17 @@ export function createWalk(ctx) {
   const showNovice = () => { for (const [k, n] of Object.entries(novices)) n.visible = k === novice; };
   showNovice();
 
-  // 小沙彌 3D 模型（兩尊同一套做法，Allen 選定）：H200 用 FLUX3-Klein 把原版「大願興學」公仔照改畫成站姿走路、全光頭的公仔照
-  // （智慧 seed 101、慈悲 seed 202），再用 TRELLIS.2 生成有貼圖的模型（約 2 萬面）。原檔約 3.5 MB，用 scripts/slim_glb.py 精簡成約 0.9 MB：
+  // 小沙彌 3D 模型（兩尊同一套做法，Allen 選定）：H200 用 FLUX3-Klein 畫 Q 版公仔照
+  // （兩尊都 seed 101），再用 TRELLIS.2 生成有貼圖的模型（約 2 萬面）。原檔約 3.5 MB，用 scripts/slim_glb.py 精簡成約 0.9 MB：
   // 只留顏色貼圖（JPEG），金屬度、法線貼圖、切線都拿掉（網頁本來就不用）。
   // （試過正面再疊 Q 版原圖投影，但 TRELLIS 形狀和原圖比例不完全一樣，手和臉會出現雙重影像，所以只用模型自己的貼圖。）
   // 走路：沒有骨架，直接改頂點（見 chibiPose）。模型 3.7～4 MB，進入散步模式才載入，載好前先用程式拼的簡易版。
   const CHIBI = {
-    // 12-19 換成照原版公仔重做的走路站姿（Klein：原版照片→站姿走路公仔照、全光頭；TRELLIS.2 轉 3D；scripts/fix_head.py 把後腦塗成膚色）
+    // 12-19 改成不照原版公仔、直接用文字描述生成的 Q 版公仔（Klein 文生圖 seed 101：慈悲雙手合十、智慧單手拿書閱讀，睜眼、全光頭、PVC 細緻塗裝；
+    // TRELLIS.2 轉 3D，慈悲取第一次、智慧取第二次，後腦乾淨不用再修）。H200 原檔 /data/CPU/ComfyUI/output/3d/chibi/chibi_*101r*_trellis_tex20k*（腳本 3d-novice/chibi_t2i.py、run3d_chibi.py）
     // box 用整張 [0,1024,0,1024]：neck／foot 直接是「從頭頂往下的比例 × 1024」（下巴、鞋子開始的高度）
-    compassion: { glb: 'data/novice_compassion.glb', box: [0, 1024, 0, 1024], neck: 369, hem: 890, foot: 900 },
-    wisdom: { glb: 'data/novice_wisdom.glb', box: [0, 1024, 0, 1024], neck: 430, hem: 890, foot: 900 },
+    compassion: { glb: 'data/novice_compassion.glb', box: [0, 1024, 0, 1024], neck: 410, hem: 935, foot: 940 },
+    wisdom: { glb: 'data/novice_wisdom.glb', box: [0, 1024, 0, 1024], neck: 410, hem: 935, foot: 940 },
     // 校長：官網照片→Klein Q 版公仔照（第三輪 seed 202，再改瘦 seed 202）→ TRELLIS.2（Pixal3D 把臉印到後腦、頭髮變尖刺，不用）
     principal: { glb: 'data/principal.glb', box: [330, 692, 46, 980], neck: 440, hem: 900, foot: 905, height: 1.5 },
   };
